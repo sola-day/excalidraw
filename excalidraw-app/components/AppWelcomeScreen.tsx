@@ -1,48 +1,29 @@
-import { loginIcon } from "@excalidraw/excalidraw/components/icons";
-import { POINTER_EVENTS } from "@excalidraw/common";
+import { LoadIcon, loginIcon } from "@excalidraw/excalidraw/components/icons";
 import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { WelcomeScreen } from "@excalidraw/excalidraw/index";
 import React from "react";
 
-import { isExcalidrawPlusSignedUser } from "../app_constants";
+import { useAtomValue, useSetAtom } from "../app-jotai";
+import { authStateAtom, signIn } from "../auth/auth";
+import { cloudDialogOpenAtom } from "../cloud/CloudDrawings";
 
 export const AppWelcomeScreen: React.FC<{
   onCollabDialogOpen: () => any;
   isCollabEnabled: boolean;
 }> = React.memo((props) => {
   const { t } = useI18n();
-  let headingContent;
+  const authState = useAtomValue(authStateAtom);
+  const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
 
-  if (isExcalidrawPlusSignedUser) {
-    headingContent = t("welcomeScreen.app.center_heading_plus")
-      .split(/(Excalidraw\+)/)
-      .map((bit, idx) => {
-        if (bit === "Excalidraw+") {
-          return (
-            <a
-              style={{ pointerEvents: POINTER_EVENTS.inheritFromUI }}
-              href={`${
-                import.meta.env.VITE_APP_PLUS_APP
-              }?utm_source=excalidraw&utm_medium=app&utm_content=welcomeScreenSignedInUser`}
-              key={idx}
-            >
-              Excalidraw+
-            </a>
-          );
-        }
-        return bit;
-      });
-  } else {
-    headingContent = (
-      <>
-        {t("welcomeScreen.app.center_heading")}
-        <br />
-        {t("welcomeScreen.app.center_heading_line2")}
-        <br />
-        {t("welcomeScreen.app.center_heading_line3")}
-      </>
-    );
-  }
+  const headingContent = (
+    <>
+      {t("welcomeScreen.app.center_heading")}
+      <br />
+      {t("welcomeScreen.app.center_heading_line2")}
+      <br />
+      {t("welcomeScreen.app.center_heading_line3")}
+    </>
+  );
 
   return (
     <WelcomeScreen>
@@ -64,16 +45,22 @@ export const AppWelcomeScreen: React.FC<{
               onSelect={() => props.onCollabDialogOpen()}
             />
           )}
-          {!isExcalidrawPlusSignedUser && (
-            <WelcomeScreen.Center.MenuItemLink
-              href={`${
-                import.meta.env.VITE_APP_PLUS_LP
-              }/plus?utm_source=excalidraw&utm_medium=app&utm_content=welcomeScreenGuest`}
+          {authState.status === "signedIn" ? (
+            <WelcomeScreen.Center.MenuItem
+              onSelect={() => setCloudDialogOpen(true)}
+              shortcut={null}
+              icon={LoadIcon}
+            >
+              My drawings
+            </WelcomeScreen.Center.MenuItem>
+          ) : (
+            <WelcomeScreen.Center.MenuItem
+              onSelect={signIn}
               shortcut={null}
               icon={loginIcon}
             >
-              {t("labels.signUp")}
-            </WelcomeScreen.Center.MenuItemLink>
+              Sign in with Sola
+            </WelcomeScreen.Center.MenuItem>
           )}
         </WelcomeScreen.Center.Menu>
       </WelcomeScreen.Center>
