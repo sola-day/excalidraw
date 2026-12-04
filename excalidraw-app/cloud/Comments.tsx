@@ -155,6 +155,17 @@ export const CommentsPanel = ({
     }
   };
 
+  const postComment = () =>
+    run(async () => {
+      const created = await addComment(drawing.id, {
+        body: body.trim(),
+        ...(pendingPin || {}),
+      });
+      setBody("");
+      setPendingPin(null);
+      setActiveThread(created.id);
+    });
+
   const myId = authState.user.id;
   const canModerate = atLeast(drawing.role, "editor");
   const roots = (comments || []).filter((c) => !c.parentId);
@@ -222,7 +233,9 @@ export const CommentsPanel = ({
               body.trim()
             ) {
               event.preventDefault();
-              (event.target as HTMLTextAreaElement).form?.requestSubmit();
+              if (!busy) {
+                postComment();
+              }
             }
           }}
         />
@@ -248,17 +261,7 @@ export const CommentsPanel = ({
           <FilledButton
             label="Comment"
             disabled={busy || !body.trim()}
-            onClick={() =>
-              run(async () => {
-                const created = await addComment(drawing.id, {
-                  body: body.trim(),
-                  ...(pendingPin || {}),
-                });
-                setBody("");
-                setPendingPin(null);
-                setActiveThread(created.id);
-              })
-            }
+            onClick={postComment}
           />
         </div>
       </div>
