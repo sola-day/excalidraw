@@ -146,6 +146,11 @@ import {
   cloudDialogOpenAtom,
   saveSceneAsNewCloudDrawing,
 } from "./cloud/CloudDrawings";
+import {
+  cloudCollabActiveAtom,
+  currentCloudDrawingAtom,
+  versionHistoryOpenAtom,
+} from "./cloud/cloudState";
 import { API_URL } from "./data/api";
 
 import type { CollabAPI } from "./collab/Collab";
@@ -393,6 +398,11 @@ const ExcalidrawWrapper = () => {
 
   const authState = useAtomValue(authStateAtom);
   const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
+  const setVersionHistoryOpen = useSetAtom(versionHistoryOpenAtom);
+  const currentCloudDrawing = useAtomValue(currentCloudDrawingAtom);
+  // a team drawing's persistent room: managed from My drawings, not the
+  // share dialog
+  const cloudCollabActive = useAtomValue(cloudCollabActiveAtom);
 
   useEffect(() => {
     fetchCurrentUser();
@@ -862,8 +872,11 @@ const ExcalidrawWrapper = () => {
   const localStorageQuotaExceeded = useAtomValue(localStorageQuotaExceededAtom);
 
   const onCollabDialogOpen = useCallback(
-    () => setShareDialogState({ isOpen: true, type: "collaborationOnly" }),
-    [setShareDialogState],
+    () =>
+      cloudCollabActive
+        ? setCloudDialogOpen(true)
+        : setShareDialogState({ isOpen: true, type: "collaborationOnly" }),
+    [setShareDialogState, cloudCollabActive, setCloudDialogOpen],
   );
 
   // ---------------------------------------------------------------------------
@@ -988,7 +1001,9 @@ const ExcalidrawWrapper = () => {
                 <LiveCollaborationTrigger
                   isCollaborating={isCollaborating}
                   onSelect={() =>
-                    setShareDialogState({ isOpen: true, type: "share" })
+                    cloudCollabActive
+                      ? setCloudDialogOpen(true)
+                      : setShareDialogState({ isOpen: true, type: "share" })
                   }
                   editorInterface={editorInterface}
                   iconOnly={collapsed}
@@ -1112,7 +1127,8 @@ const ExcalidrawWrapper = () => {
             {
               label: t("roomDialog.button_stopSession"),
               category: DEFAULT_CATEGORIES.app,
-              predicate: () => !!collabAPI?.isCollaborating(),
+              predicate: () =>
+                !!collabAPI?.isCollaborating() && !cloudCollabActive,
               keywords: [
                 "stop",
                 "session",
@@ -1232,6 +1248,13 @@ const ExcalidrawWrapper = () => {
               predicate: true,
               keywords: ["cloud", "save", "open", "drawings", "files"],
               perform: () => setCloudDialogOpen(true),
+            },
+            {
+              label: "Version history",
+              category: DEFAULT_CATEGORIES.app,
+              predicate: () => !!currentCloudDrawing,
+              keywords: ["versions", "history", "restore", "undo", "cloud"],
+              perform: () => setVersionHistoryOpen(true),
             },
             {
               label: "Sign in with Sola",
