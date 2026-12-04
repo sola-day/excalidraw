@@ -25,3 +25,6 @@ dev-dist
 html
 meta*.json
 .claude
+
+# Atlas CLI local state (includes runtime env) — never commit
+.atlas/
