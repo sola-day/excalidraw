@@ -99,3 +99,58 @@ Atlas.
   sentry, simpleanalytics, digitaloceanspaces leaves only docs.excalidraw.com
   help links and the esm.sh font fallback.
 - Not yet tested in a browser against the live excalidraw-server.
+
+## 2026-12-04 第二到四期前端：团队、文件夹、搜索、版本历史、持久协作、评论、演示
+
+服务端接口见 excalidraw-server/API.md，这一批全部是前端改动。
+
+**团队与空间**（cloud/CloudDrawingsDialog.tsx、cloud/TeamSettings.tsx、cloud/InviteHandler.tsx）
+- "My drawings" 顶部加了空间切换（Personal 加上各个团队）、"New team"，以及团队的 "Team settings"。
+- 团队设置可以改名（admin 及以上）；成员列表里可以改角色、移除成员，规则与服务端一致：只有 owner 能任命或管理 admin，owner 本身不能被改动。还可以生成邀请链接（选角色、复制）、退出团队（非 owner）、删除团队（owner，需要输入团队名确认）。
+- 打开 `#invite=<token>` 链接时：未登录先提示用 Sola 登录，复用已有的"保存 URL 再跳转登录"流程，登录回来链接还在；已登录则提示"Join <团队> as <角色>?"，接受后清掉 hash，打开 My drawings 并切到该团队。
+
+**文件夹与搜索**
+- 左侧是文件夹树（服务端返回扁平列表，客户端拼成树），另有 "All drawings" 和 "Not in a folder" 两项。可以新建、重命名、移动文件夹（目标列表会排除自己和子孙，避免成环）、删除文件夹；每个画布可以用下拉框移到某个文件夹。
+- 搜索框走 `workspaceId=all&q=`，在所有空间里搜索，结果带空间名标签，输入后 300ms 再请求。
+- "Save to cloud" 存到当前选中的空间和文件夹。
+- viewer 看不到任何写操作。以 viewer 身份打开画布时会进入只读模式（viewModeEnabled），不会自动保存。
+
+**状态重构**（cloud/cloudState.ts）
+- 打开的画布现在记录 workspaceId、role，以及是否在团队协作房间里。
+- 踩坑：第一期里打开另一张画布时，替换画布内容会触发 onChange，可能把新内容自动保存进上一张画布（debounce 期间 current 还没切换）。现在打开或恢复时先取消已排队的保存，并在替换期间暂停自动保存。
+- 团队画布在协作时，本地存储会暂停（LocalData.pauseSave）；viewer 的本地副本也不可靠。所以刷新页面后，这两类画布会从服务端重新打开，并重新加入协作房间。个人画布保持第一期的行为：使用本地副本。
+- 退出登录时关闭当前画布并离开房间。保存时遇到 404 或 403（画布被删除、被移出团队）会自动关闭画布，继续本地编辑。
+
+**版本历史**（cloud/VersionHistory.tsx）
+- 列表显示时间、作者和大小。预览是把那个版本用 exportScene 渲染成 SVG 放进对话框，不另起一个编辑器。
+- 支持"恢复"（会先保存当前编辑，服务端也会先给当前内容做快照，所以可以撤回）和"立即保存版本"。
+- 恢复时用 replaceSceneAsEdit：同 id 的元素版本号设为比现有值更大，当前有但旧版本里没有的元素标记删除。这样在协作中恢复时，其他人那边的合并结果也会以恢复后的内容为准。如果直接用旧版本的元素，它们的版本号更低，会被对端忽略。
+
+**持久协作**（cloudState.openCloudDrawing）
+- editor 及以上打开团队画布时，先 POST /api/drawings/:id/collab 拿到固定的房间号和 key，再用 Collab 的 startCollaboration 进入房间（程序调用，不改 URL hash）。房间里已有的内容（其他人的当前画面，或房间存储的副本）和云端保存的版本用 reconcileElements 合并后放到画布上。
+- 协作期间自动保存照常运行，每个 editor 都会保存，服务端以最后写入为准，协作层保证大家内容一致。
+- 这类会话的协作按钮改为打开 My drawings（显示 "Live with your team"），命令面板里隐藏 "Stop session"。关闭或切换画布时离开房间。个人画布不进协作。
+
+**评论**（cloud/Comments.tsx，侧边栏 "comments" 标签）
+- 显示评论线程（作者、时间、内容、回复），可以回复、标记已解决或重新打开（作者或 editor）、删除自己的评论，已解决的评论默认折叠。
+- "Pin to canvas"：点一下画布记录画布坐标。打开评论标签时，钉子会显示在画布上，跟随平移和缩放（onScrollChange 加窗口 resize）；点钉子会高亮对应的线程并滚动到它，线程上的编号可以把视图移到钉子位置。
+- 评论标签打开期间每 15 秒刷新一次（页面不可见时跳过）。Ctrl/Cmd+Enter 发送评论。
+
+**演示**（presentation/Presentation.tsx）
+- 主菜单和命令面板里有 "Present"。每个 frame 是一页，按名称自然排序，同名的按 y、x 排序。
+- 演示时进入全屏、只读加禅模式，开启 frame 裁剪并隐藏标题和边框，用 setViewport fit:"contain" 让每页铺满屏幕，并隐藏编辑器界面（body.is-presenting）。底部有半透明的上一页/下一页/页码/退出控件（portal 到 body）。
+- 快捷键：←/→/↑/↓/空格/PageUp/PageDown/Home/End/Esc，在捕获阶段拦截，避免触发编辑器的快捷键。退出全屏时自动结束演示，并恢复之前的状态。
+- "Export slides as PDF"：每个 frame 用 exportScene 导出 2 倍 PNG，放进一个打印窗口，每页一张图、横向，调用 window.print()，由浏览器"另存为 PDF"。选这个方案是因为不引入 PDF 库、包不变大，清晰度由 2 倍渲染保证。打印窗口在点击时同步打开，避免被弹窗拦截。
+- 没有 frame 时用 toast 提示先加 frame。
+
+**验证**
+- `pnpm test:typecheck` 通过；改动的文件 eslint --max-warnings=0 通过。
+- `pnpm build:app:docker --sourcemap false`（Node 堆 2GB）构建成功。
+- `pnpm vitest run excalidraw-app` 4 个文件 6 个测试全部通过。
+
+**还没验证**：还没有在浏览器里对着线上服务端实际跑过，特别是：
+- 团队画布的多人实时协作，以及其中的图片
+- 刷新后重新进入房间
+- 钉子在各种缩放下的位置
+- 演示的全屏行为（Safari）
+- 打印出的 PDF 分页
