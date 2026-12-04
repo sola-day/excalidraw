@@ -1,0 +1,40 @@
+# Atlas build. Atlas does not upload .env* files; the public Vite build
+# configuration comes from the service's Atlas variables, passed as build args
+# (see build.args in atlas.yml). Vite reads VITE_* from the environment.
+FROM --platform=${BUILDPLATFORM} node:24@sha256:8530f76a96d88820d288761f022e318970dda93d01536919fbc16076b7983e63 AS build
+
+WORKDIR /opt/node_app
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+
+COPY . .
+
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    npm_config_target_arch=${TARGETARCH} pnpm install --frozen-lockfile \
+    --store-dir /pnpm/store --package-import-method copy \
+    --config.fetch-timeout=600000
+
+ARG NODE_ENV=production
+ARG VITE_APP_AI_BACKEND
+ARG VITE_APP_BACKEND_V2_GET_URL
+ARG VITE_APP_BACKEND_V2_POST_URL
+ARG VITE_APP_COLLAPSE_OVERLAY
+ARG VITE_APP_DEBUG_ENABLE_TEXT_CONTAINER_BOUNDING_BOX
+ARG VITE_APP_ENABLE_ESLINT
+ARG VITE_APP_ENABLE_TRACKING
+ARG VITE_APP_FIREBASE_CONFIG
+ARG VITE_APP_LIBRARY_BACKEND
+ARG VITE_APP_LIBRARY_URL
+ARG VITE_APP_PLUS_APP
+ARG VITE_APP_PLUS_EXPORT_PUBLIC_KEY
+ARG VITE_APP_PLUS_LP
+ARG VITE_APP_WS_SERVER_URL
+
+RUN NODE_OPTIONS=--max-old-space-size=1024 npm_config_target_arch=${TARGETARCH} pnpm build:app:docker --sourcemap false
+
+FROM nginx:stable-alpine-slim@sha256:2c605dbeab79a6b2a63340474fe58119d0ef95bdc4b1f41df0aa689659b3d13b
+
+COPY --from=build /opt/node_app/excalidraw-app/build /usr/share/nginx/html
+
+HEALTHCHECK CMD wget -q -O /dev/null http://localhost || exit 1
