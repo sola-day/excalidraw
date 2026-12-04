@@ -730,7 +730,7 @@
       "mermaidParseError": "Mermaid 语法错误"
     },
     "rateLimit": {
-      "messageLimit": "您已达到免费版的 AI 使用上限。请尝试 Excalidraw+ 获取更多额度，或明天再试。",
+      "messageLimit": "您已达到 AI 使用上限，请明天再试。",
       "generalRateLimit": "慢点慢点，您的手速太快了！请稍候再试。",
       "messageLimitInputPlaceholder": "您已达到消息上限"
     },
