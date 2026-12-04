@@ -405,7 +405,7 @@ const PublishLibrary = ({
               i18nKey="publishDialog.noteDescription"
               link={(el) => (
                 <a
-                  href="https://libraries.excalidraw.com"
+                  href={import.meta.env.VITE_APP_LIBRARY_URL}
                   target="_blank"
                   rel="noopener"
                 >
