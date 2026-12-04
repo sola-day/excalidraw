@@ -30,6 +30,7 @@ import {
   resolvablePromise,
   isRunningInIframe,
   isDevEnv,
+  DEFAULT_SIDEBAR,
 } from "@excalidraw/common";
 import polyfill from "@excalidraw/excalidraw/polyfill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -140,6 +141,12 @@ import { AIComponents } from "./components/AI";
 import "./index.scss";
 
 import { AppSidebar } from "./components/AppSidebar";
+import { CommentPins } from "./cloud/Comments";
+import {
+  PresentationOverlay,
+  exportSlidesAsPDF,
+  startPresentation,
+} from "./presentation/Presentation";
 import { authStateAtom, fetchCurrentUser, signIn, signOut } from "./auth/auth";
 import {
   CloudDrawings,
@@ -1018,6 +1025,7 @@ const ExcalidrawWrapper = () => {
           isCollabEnabled={isCollabAvailable}
           theme={appTheme}
           refresh={() => forceRefresh((prev) => !prev)}
+          onPresent={() => excalidrawAPI && startPresentation(excalidrawAPI)}
         />
         <AppWelcomeScreen
           onCollabDialogOpen={onCollabDialogOpen}
@@ -1087,7 +1095,9 @@ const ExcalidrawWrapper = () => {
           }}
         />
 
-        <AppSidebar />
+        <AppSidebar excalidrawAPI={excalidrawAPI} />
+        {excalidrawAPI && <CommentPins excalidrawAPI={excalidrawAPI} />}
+        {excalidrawAPI && <PresentationOverlay excalidrawAPI={excalidrawAPI} />}
 
         {excalidrawAPI && (
           <CloudDrawings
@@ -1248,6 +1258,32 @@ const ExcalidrawWrapper = () => {
               predicate: true,
               keywords: ["cloud", "save", "open", "drawings", "files"],
               perform: () => setCloudDialogOpen(true),
+            },
+            {
+              label: "Present",
+              category: DEFAULT_CATEGORIES.app,
+              predicate: true,
+              keywords: ["presentation", "slides", "slideshow", "frames"],
+              perform: () => excalidrawAPI && startPresentation(excalidrawAPI),
+            },
+            {
+              label: "Export slides as PDF",
+              category: DEFAULT_CATEGORIES.export,
+              predicate: true,
+              keywords: ["pdf", "slides", "presentation", "print", "frames"],
+              perform: () => excalidrawAPI && exportSlidesAsPDF(excalidrawAPI),
+            },
+            {
+              label: "Comments",
+              category: DEFAULT_CATEGORIES.app,
+              predicate: () => !!currentCloudDrawing,
+              keywords: ["comments", "feedback", "discuss", "review"],
+              perform: () =>
+                excalidrawAPI?.toggleSidebar({
+                  name: DEFAULT_SIDEBAR.name,
+                  tab: "comments",
+                  force: true,
+                }),
             },
             {
               label: "Version history",

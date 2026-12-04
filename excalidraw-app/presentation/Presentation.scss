@@ -1,0 +1,63 @@
+.PresentationOverlay {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(30, 30, 30, 0.75);
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  font-size: 0.9rem;
+  opacity: 0.35;
+  transition: opacity 0.2s;
+
+  &:hover,
+  &:focus-within {
+    opacity: 1;
+  }
+
+  span {
+    min-width: 3.5rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button {
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 1.25rem;
+    line-height: 1;
+    padding: 0.25rem 0.5rem;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    &:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+  }
+
+  &__exit {
+    font-size: 0.85rem !important;
+  }
+}
+
+// hide the editor UI (toolbars, zen/view-mode exit buttons, pins) while
+// presenting; the overlay lives outside the editor
+body.is-presenting .excalidraw .layer-ui__wrapper,
+body.is-presenting .excalidraw .App-bottom-bar,
+body.is-presenting .excalidraw .disable-zen-mode,
+body.is-presenting .excalidraw .footer-center {
+  display: none !important;
+}

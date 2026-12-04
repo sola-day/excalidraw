@@ -2,6 +2,7 @@ import {
   loginIcon,
   eyeIcon,
   LoadIcon,
+  presentationIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import { MainMenu } from "@excalidraw/excalidraw/index";
 import React from "react";
@@ -27,6 +28,7 @@ export const AppMainMenu: React.FC<{
   isCollabEnabled: boolean;
   theme: Theme | "system";
   refresh: () => void;
+  onPresent: () => void;
 }> = React.memo((props) => {
   const authState = useAtomValue(authStateAtom);
   const currentDrawing = useAtomValue(currentCloudDrawingAtom);
@@ -55,6 +57,9 @@ export const AppMainMenu: React.FC<{
           onSelect={() => props.onCollabDialogOpen()}
         />
       )}
+      <MainMenu.Item icon={presentationIcon} onSelect={props.onPresent}>
+        Present
+      </MainMenu.Item>
       <MainMenu.DefaultItems.CommandPalette className="highlighted" />
       <MainMenu.DefaultItems.SearchMenu />
       <MainMenu.DefaultItems.Help />
