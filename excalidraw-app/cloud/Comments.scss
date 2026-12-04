@@ -1,0 +1,206 @@
+.excalidraw {
+  .CommentsPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    height: 100%;
+    overflow-y: auto;
+    box-sizing: border-box;
+    font-size: 0.875rem;
+
+    &--empty {
+      color: var(--color-gray-50);
+      align-items: flex-start;
+    }
+
+    textarea {
+      width: 100%;
+      box-sizing: border-box;
+      resize: vertical;
+      padding: 0.5rem;
+      border: 1px solid var(--color-gray-30);
+      border-radius: var(--border-radius-md);
+      background: var(--input-bg-color, var(--island-bg-color));
+      color: var(--text-primary-color);
+      font: inherit;
+    }
+
+    &__new {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    &__row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    &__chip,
+    &__actions button {
+      border: none;
+      background: none;
+      padding: 0.15rem 0.3rem;
+      color: var(--color-primary);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.8rem;
+      border-radius: var(--border-radius-md);
+
+      &:hover {
+        background: var(--color-surface-low);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+    }
+
+    &__error {
+      color: var(--color-danger-text, #db6965);
+    }
+
+    &__hint {
+      color: var(--color-gray-50);
+    }
+
+    &__toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--color-gray-50);
+      font-size: 0.8rem;
+    }
+
+    &__threads {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    &__thread {
+      position: relative;
+      padding: 0.5rem 0.6rem;
+      border: 1px solid var(--color-gray-20);
+      border-radius: var(--border-radius-lg);
+      cursor: default;
+
+      &.is-active {
+        border-color: var(--color-primary);
+      }
+
+      &.is-resolved {
+        opacity: 0.6;
+      }
+    }
+
+    &__pinLink {
+      position: absolute;
+      top: 0.5rem;
+      right: 0.5rem;
+      width: 1.4rem;
+      height: 1.4rem;
+      border-radius: 50% 50% 50% 0;
+      border: none;
+      background: var(--color-primary);
+      color: #fff;
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+
+    &__meta {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding-right: 1.8rem;
+
+      img {
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 50%;
+        object-fit: cover;
+      }
+
+      span {
+        color: var(--color-gray-50);
+        font-size: 0.75rem;
+      }
+    }
+
+    &__body {
+      margin: 0.25rem 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    &__actions {
+      display: flex;
+      gap: 0.25rem;
+    }
+
+    &__reply {
+      margin: 0.4rem 0 0 0.75rem;
+      padding-left: 0.6rem;
+      border-left: 2px solid var(--color-gray-20);
+    }
+  }
+
+  .CommentPin {
+    position: fixed;
+    z-index: 3;
+    transform: translate(0, -100%);
+    min-width: 1.6rem;
+    height: 1.6rem;
+    padding: 0 0.3rem;
+    border-radius: 50% 50% 50% 0;
+    border: 2px solid #fff;
+    background: var(--color-primary);
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+
+    &.is-active {
+      background: var(--color-primary-darkest, #4a47b1);
+      transform: translate(0, -100%) scale(1.15);
+    }
+
+    &.is-pending {
+      background: var(--color-warning, #f59f00);
+      cursor: default;
+    }
+
+    &__placer {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      cursor: crosshair;
+      pointer-events: auto;
+
+      span {
+        position: absolute;
+        top: 4.5rem;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 0.4rem 0.75rem;
+        border-radius: var(--border-radius-lg);
+        background: var(--island-bg-color);
+        box-shadow: var(--shadow-island);
+        font-size: 0.85rem;
+        pointer-events: none;
+      }
+    }
+  }
+}
