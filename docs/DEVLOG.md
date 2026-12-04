@@ -154,3 +154,10 @@ Atlas.
 - 钉子在各种缩放下的位置
 - 演示的全屏行为（Safari）
 - 打印出的 PDF 分页
+
+## 2026-12-04 修复：个人素材库预览图被压扁
+
+**问题**：jiangplus 反馈（Mac 截图）个人素材库里的素材显示成一根窄长条。
+**原因**：`.library-unit__dragger > svg` 保留了 SVG 的 width/height 属性（自然尺寸，通常大于 55px），靠 `flex-grow` + `max-width/max-height` 缩小。WebKit（Safari）在这种情况下只压缩一个方向。Chromium 下复现不出来。这是上游代码，不是我们改出来的。
+**修改**：SVG 显式设 `width/height: 100%`、`flex: 1 1 0`、`min-*: 0`，靠 viewBox 保持比例；格子内留 0.375rem 边距。带名字的搜索结果卡片走 `.library-unit__preview`，不受影响。
+**验证**：Chromium 下用 Playwright 加入圆、方、扁矩形三个素材，截图比例正确。本机缺 WebKit 依赖（gtk4 等），没有在 Safari 内核下实测，需 jiangplus 在 Safari 上确认。
