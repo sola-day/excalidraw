@@ -318,6 +318,8 @@ const PublishLibrary = ({
     fetch(`${import.meta.env.VITE_APP_LIBRARY_BACKEND}/submit`, {
       method: "post",
       body: formData,
+      // the self-hosted library backend requires a signed-in session
+      credentials: "include",
     })
       .then(
         (response) => {

@@ -141,6 +141,7 @@ import DebugCanvas, {
   loadSavedDebugState,
 } from "./components/DebugCanvas";
 import { useSimulatedCollaborators } from "./debugCollaborators";
+import { API_URL } from "./data/api";
 import { AIComponents } from "./components/AI";
 import { ExcalidrawPlusIframeExport } from "./ExcalidrawPlusIframeExport";
 import { fontProviders } from "./data/googleFonts";
@@ -373,6 +374,20 @@ const initializeScene = async (opts: {
   return { scene: null, isExternalScene: false };
 };
 
+/** "Add to Excalidraw" from our own library page (excalidraw-server) */
+const isSelfHostedLibraryUrl = (libraryUrl: string) => {
+  try {
+    const url = new URL(libraryUrl);
+    return (
+      !!API_URL &&
+      url.origin === new URL(API_URL).origin &&
+      url.pathname.startsWith("/api/libraries/")
+    );
+  } catch {
+    return false;
+  }
+};
+
 const ExcalidrawWrapper = () => {
   const excalidrawAPI = useExcalidrawAPI();
 
@@ -446,6 +461,7 @@ const ExcalidrawWrapper = () => {
 
   useHandleLibrary({
     excalidrawAPI,
+    validateLibraryUrl: isSelfHostedLibraryUrl,
     adapter: LibraryIndexedDBAdapter,
     // TODO maybe remove this in several months (shipped: 24-03-11)
     migrationAdapter: LibraryLocalStorageMigrationAdapter,
