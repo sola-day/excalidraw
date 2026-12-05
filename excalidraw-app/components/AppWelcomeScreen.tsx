@@ -51,7 +51,7 @@ export const AppWelcomeScreen: React.FC<{
               shortcut={null}
               icon={LoadIcon}
             >
-              My drawings
+              我的画布
             </WelcomeScreen.Center.MenuItem>
           ) : (
             <WelcomeScreen.Center.MenuItem
@@ -59,7 +59,7 @@ export const AppWelcomeScreen: React.FC<{
               shortcut={null}
               icon={loginIcon}
             >
-              Sign in with Sola
+              使用 Sola 登录
             </WelcomeScreen.Center.MenuItem>
           )}
         </WelcomeScreen.Center.Menu>

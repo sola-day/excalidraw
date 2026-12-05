@@ -3,6 +3,7 @@ import {
   eyeIcon,
   LoadIcon,
   presentationIcon,
+  PlusIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import { MainMenu } from "@excalidraw/excalidraw/index";
 import React from "react";
@@ -10,14 +11,17 @@ import React from "react";
 import { isDevEnv } from "@excalidraw/common";
 
 import type { Theme } from "@excalidraw/element/types";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
-import { useAtomValue, useSetAtom } from "../app-jotai";
+import { appJotaiStore, useAtomValue, useSetAtom } from "../app-jotai";
 import { LanguageList } from "../app-language/LanguageList";
 import { authStateAtom, signIn, signOut } from "../auth/auth";
 import {
+  cloudCollabActiveAtom,
   cloudDialogOpenAtom,
   cloudSaveStatusAtom,
   currentCloudDrawingAtom,
+  startNewDrawing,
 } from "../cloud/CloudDrawings";
 
 import { saveDebugState } from "./DebugCanvas";
@@ -29,24 +33,57 @@ export const AppMainMenu: React.FC<{
   theme: Theme | "system";
   refresh: () => void;
   onPresent: () => void;
+  excalidrawAPI: ExcalidrawImperativeAPI | null;
 }> = React.memo((props) => {
   const authState = useAtomValue(authStateAtom);
   const currentDrawing = useAtomValue(currentCloudDrawingAtom);
   const saveStatus = useAtomValue(cloudSaveStatusAtom);
   const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
 
-  const myDrawingsLabel = currentDrawing
-    ? `My drawings · ${currentDrawing.name}${
-        saveStatus === "saving"
-          ? " (saving…)"
-          : saveStatus === "error"
-          ? " (not saved)"
-          : ""
-      }`
-    : "My drawings";
+  const myDrawingsLabel = `我的画布${
+    currentDrawing ? ` · ${currentDrawing.name}` : ""
+  }${
+    saveStatus === "saving"
+      ? "（保存中…）"
+      : saveStatus === "error"
+      ? "（未保存）"
+      : ""
+  }`;
+
+  const onNewCanvas = async () => {
+    const api = props.excalidrawAPI;
+    if (!api) {
+      return;
+    }
+    if (props.isCollaborating && !appJotaiStore.get(cloudCollabActiveAtom)) {
+      window.alert("请先结束实时协作，再新建画布。");
+      return;
+    }
+    if (
+      authState.status !== "signedIn" &&
+      api.getSceneElements().length &&
+      !window.confirm(
+        "未登录时画布不会保存到云端，新建会清空当前画布。确定继续吗？",
+      )
+    ) {
+      return;
+    }
+    try {
+      await startNewDrawing(api);
+    } catch (error: any) {
+      window.alert(error?.message || "新建画布失败，请稍后再试");
+    }
+  };
 
   return (
     <MainMenu>
+      <MainMenu.Item icon={PlusIcon} onSelect={onNewCanvas}>
+        新建画布
+      </MainMenu.Item>
+      <MainMenu.Item icon={LoadIcon} onSelect={() => setCloudDialogOpen(true)}>
+        {myDrawingsLabel}
+      </MainMenu.Item>
+      <MainMenu.Separator />
       <MainMenu.DefaultItems.LoadScene />
       <MainMenu.DefaultItems.SaveToActiveFile />
       <MainMenu.DefaultItems.Export />
@@ -58,16 +95,13 @@ export const AppMainMenu: React.FC<{
         />
       )}
       <MainMenu.Item icon={presentationIcon} onSelect={props.onPresent}>
-        Present
+        演示
       </MainMenu.Item>
       <MainMenu.DefaultItems.CommandPalette className="highlighted" />
       <MainMenu.DefaultItems.SearchMenu />
       <MainMenu.DefaultItems.Help />
       <MainMenu.DefaultItems.ClearCanvas />
       <MainMenu.Separator />
-      <MainMenu.Item icon={LoadIcon} onSelect={() => setCloudDialogOpen(true)}>
-        {myDrawingsLabel}
-      </MainMenu.Item>
       <MainMenu.DefaultItems.Socials />
       {authState.status === "signedIn" ? (
         <MainMenu.Item
@@ -76,7 +110,7 @@ export const AppMainMenu: React.FC<{
             signOut();
           }}
         >
-          {`Sign out (${authState.user.name})`}
+          {`退出登录（${authState.user.name}）`}
         </MainMenu.Item>
       ) : (
         <MainMenu.Item
@@ -84,7 +118,7 @@ export const AppMainMenu: React.FC<{
           onSelect={signIn}
           className="highlighted"
         >
-          Sign in with Sola
+          使用 Sola 登录
         </MainMenu.Item>
       )}
       {isDevEnv() && (
