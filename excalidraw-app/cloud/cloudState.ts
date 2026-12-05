@@ -124,8 +124,14 @@ export const serializeScene = (api: ExcalidrawImperativeAPI) =>
     "local",
   );
 
-export const defaultName = (api: ExcalidrawImperativeAPI) =>
-  api.getName() || "Untitled";
+/** the editor names every scene "<Untitled>-YYYY-MM-DD-HHMM" by default */
+const isGeneratedName = (name: string) =>
+  /-\d{4}-\d{2}-\d{2}-\d{4}$/.test(name);
+
+export const defaultName = (api: ExcalidrawImperativeAPI) => {
+  const name = api.getAppState().name?.trim();
+  return name && !isGeneratedName(name) ? name : newDrawingName();
+};
 
 export const canEditCurrent = () =>
   atLeast(appJotaiStore.get(currentCloudDrawingAtom)?.role, "editor");
@@ -324,10 +330,123 @@ export const openCloudDrawing = async (
 };
 
 export const closeCloudDrawing = (api: ExcalidrawImperativeAPI) => {
+  const current = appJotaiStore.get(currentCloudDrawingAtom);
   autosaveState.cancel();
   leaveCloudCollab();
   setViewMode(api, false);
   setCurrentDrawing(null);
+  if (current) {
+    // the canvas still shows the drawing: don't autosave it again as a copy
+    setDetached({ id: current.id, key: sceneKey(api) });
+  }
+};
+
+// -----------------------------------------------------------------------------
+// signed-in canvases always live in the cloud: a canvas that isn't a cloud
+// drawing yet is saved as a new one, and "New canvas" starts a fresh one
+// -----------------------------------------------------------------------------
+
+const DETACHED_KEY = "excalidraw-cloud-detached";
+
+/** a cloud drawing that was closed while its content stayed on the canvas */
+export type DetachedScene = { id: string; key: string };
+
+export const getDetached = (): DetachedScene | null => {
+  try {
+    const value = JSON.parse(localStorage.getItem(DETACHED_KEY) || "");
+    return value?.id && value?.key ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+const setDetached = (value: DetachedScene | null) => {
+  try {
+    if (value) {
+      localStorage.setItem(DETACHED_KEY, JSON.stringify(value));
+    } else {
+      localStorage.removeItem(DETACHED_KEY);
+    }
+  } catch {}
+};
+
+export const clearDetached = () => setDetached(null);
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const newDrawingName = (date = new Date()) =>
+  `画布 ${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate(),
+  )} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+
+let autoCreating: Promise<unknown> | null = null;
+
+/** Save the canvas as a new personal drawing if it isn't a cloud drawing. */
+export const autoSaveAsNewDrawing = async (api: ExcalidrawImperativeAPI) => {
+  if (autoCreating) {
+    return autoCreating;
+  }
+  if (
+    appJotaiStore.get(authStateAtom).status !== "signedIn" ||
+    appJotaiStore.get(currentCloudDrawingAtom) ||
+    !api.getSceneElements().length
+  ) {
+    return;
+  }
+  appJotaiStore.set(cloudSaveStatusAtom, "saving");
+  autoCreating = saveSceneAsNewCloudDrawing(api, defaultName(api))
+    .then(() => clearDetached())
+    .catch((error) => {
+      console.error("Saving the canvas to the cloud failed", error);
+      appJotaiStore.set(cloudSaveStatusAtom, "error");
+    })
+    .finally(() => {
+      autoCreating = null;
+    });
+  return autoCreating;
+};
+
+/**
+ * Start an empty canvas. The open drawing is saved first and stays in
+ * "My drawings"; the new canvas becomes a cloud drawing on its first edit.
+ */
+export const startNewDrawing = async (api: ExcalidrawImperativeAPI) => {
+  const current = appJotaiStore.get(currentCloudDrawingAtom);
+  if (current) {
+    if (
+      atLeast(current.role, "editor") &&
+      sceneKey(api) !== autosaveState.key
+    ) {
+      await saveCurrentCloudDrawing(api);
+    }
+  } else {
+    await autoSaveAsNewDrawing(api);
+  }
+  if (appJotaiStore.get(cloudSaveStatusAtom) === "error") {
+    throw new Error("当前画布还没保存成功，请稍后再试");
+  }
+  autosaveState.cancel();
+  autosaveState.suspended = true;
+  try {
+    await leaveCloudCollab();
+    setCurrentDrawing(null);
+    clearDetached();
+    api.updateScene({
+      elements: [],
+      appState: {
+        name: null,
+        scrollX: 0,
+        scrollY: 0,
+        zoom: { value: 1 as any },
+        selectedElementIds: {},
+        viewModeEnabled: false,
+        openDialog: null,
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    api.history.clear();
+  } finally {
+    autosaveState.suspended = false;
+  }
 };
 
 /** Apply restored content to the open drawing (see replaceSceneAsEdit). */

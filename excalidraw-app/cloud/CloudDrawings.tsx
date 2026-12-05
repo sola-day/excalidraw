@@ -14,12 +14,15 @@ import { atLeast } from "./cloudApi";
 import { CloudDrawingsDialog } from "./CloudDrawingsDialog";
 import {
   AUTOSAVE_DELAY_MS,
+  autoSaveAsNewDrawing,
   autosaveState,
+  clearDetached,
   closeCloudDrawing,
   cloudCollabActiveAtom,
   cloudDialogOpenAtom,
   cloudSaveStatusAtom,
   currentCloudDrawingAtom,
+  getDetached,
   leaveCloudCollab,
   openCloudDrawing,
   saveCurrentCloudDrawing,
@@ -32,10 +35,12 @@ import { VersionHistoryDialog } from "./VersionHistory";
 import "./CloudDrawings.scss";
 
 export {
+  cloudCollabActiveAtom,
   cloudDialogOpenAtom,
   cloudSaveStatusAtom,
   currentCloudDrawingAtom,
   saveSceneAsNewCloudDrawing,
+  startNewDrawing,
 } from "./cloudState";
 
 export const CloudDrawings = ({
@@ -147,6 +152,51 @@ export const CloudDrawings = ({
       save.flush();
     };
   }, [canAutosave, excalidrawAPI]);
+
+  // Signed in with a canvas that isn't a cloud drawing: save it as a new one
+  // (now if it has content, else on the first edit). A scene from a share or
+  // collab link, or a drawing closed earlier, is only saved once it's edited;
+  // the closed drawing is reopened instead when its content is unchanged.
+  const canAutoCreate =
+    authState.status === "signedIn" && !current && !isCollaborating;
+  useEffect(() => {
+    if (!canAutoCreate || !resumed.current) {
+      return;
+    }
+    let cancelled = false;
+    let baseline: string | null = null;
+    const detached = getDetached();
+    if (/^#(json|room|invite)=/.test(window.location.hash)) {
+      baseline = sceneKey(excalidrawAPI);
+    } else if (detached) {
+      if (detached.key === sceneKey(excalidrawAPI)) {
+        baseline = detached.key;
+        openCloudDrawing(excalidrawAPI, detached.id)
+          .then(() => clearDetached())
+          .catch(() => clearDetached());
+      } else {
+        clearDetached();
+      }
+    }
+    const create = debounce(() => {
+      if (!cancelled && sceneKey(excalidrawAPI) !== baseline) {
+        autoSaveAsNewDrawing(excalidrawAPI);
+      }
+    }, AUTOSAVE_DELAY_MS);
+    if (baseline === null) {
+      create();
+    }
+    const unsubscribe = excalidrawAPI.onChange(() => {
+      if (!autosaveState.suspended && sceneKey(excalidrawAPI) !== baseline) {
+        create();
+      }
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      create.cancel();
+    };
+  }, [canAutoCreate, excalidrawAPI]);
 
   // signing out closes the open drawing (and leaves its room)
   const prevAuthStatus = useRef(authState.status);
