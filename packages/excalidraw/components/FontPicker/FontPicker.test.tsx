@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import React from "react";
 
-import { FONT_FAMILY, KEYS } from "@excalidraw/common";
+import { DEFAULT_NEW_FONT_FAMILY, FONT_FAMILY, KEYS } from "@excalidraw/common";
 import { Scene, updateStickyNoteLayout } from "@excalidraw/element";
 import { CaptureUpdateAction } from "@excalidraw/history";
 
@@ -187,7 +187,11 @@ describe("FontPicker", () => {
   it("reverts a hover preview as a newer version, so collab syncs it", async () => {
     const { queryByTestId } = await render(<Excalidraw />);
     const [container, boundText] = API.createTextContainer();
-    const text = boundText as ExcalidrawTextElement;
+    // start from a font other than the ones previewed below
+    const text = {
+      ...boundText,
+      fontFamily: FONT_FAMILY.Excalifont,
+    } as ExcalidrawTextElement;
     API.setElements([container, text]);
     API.setSelectedElements([container]);
     const initialFontFamily = API.getElement(text).fontFamily;
@@ -1766,15 +1770,15 @@ describe("FontPicker", () => {
         API.createElement({
           type: "text",
           text: "x",
-          fontFamily: FONT_FAMILY.Nunito,
+          fontFamily: FONT_FAMILY.Excalifont,
         }),
       ]);
 
-      // Excalifont is the current font (what the next text gets), in no
+      // Nunito is the current font (what the next text gets), in no
       // element as yet
-      expect(getGroupFamilies("In this scene")).toEqual(["Nunito"]);
+      expect(getGroupFamilies("In this scene")).toEqual(["Excalifont"]);
       expect(getGroupFamilies("Available fonts")).toEqual([
-        "Excalifont",
+        "Nunito",
         "Comic Shanns",
         "Lilita One",
       ]);
@@ -2063,7 +2067,13 @@ describe("FontPicker", () => {
             onChange: vi.fn(),
           },
         },
-        [API.createElement({ type: "text", text: "x" })],
+        [
+          API.createElement({
+            type: "text",
+            text: "x",
+            fontFamily: FONT_FAMILY.Excalifont,
+          }),
+        ],
       );
 
       expect(getGroupFamilies("In this scene")).toEqual(["Excalifont"]);
@@ -2093,9 +2103,9 @@ describe("FontPicker", () => {
             `.dropdown-menu.fonts [title="${title}"]`,
           )!;
 
-        // the selected font, as the picker opens
+        // the selected (default) font, as the picker opens
         expect(scrollIntoView).toHaveBeenCalledTimes(1);
-        expect(scrollIntoView.mock.contexts[0]).toBe(getRow("Excalifont"));
+        expect(scrollIntoView.mock.contexts[0]).toBe(getRow("Nunito"));
 
         // a hover preview, and its end - when the highlight falls back to the
         // selected font - leave the list where it is
@@ -2114,7 +2124,7 @@ describe("FontPicker", () => {
         // the keyboard moves the highlight where the pointer isn't
         fireEvent.keyDown(popup, { key: KEYS.ARROW_DOWN });
         await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(2));
-        expect(scrollIntoView.mock.contexts[1]).toBe(getRow("Nunito"));
+        expect(scrollIntoView.mock.contexts[1]).toBe(getRow("Comic Shanns"));
       } finally {
         HTMLElement.prototype.scrollIntoView = original;
       }
@@ -2422,7 +2432,7 @@ describe("FontPicker", () => {
       expect(getGroupFamilies("Available fonts")).not.toContain("Lilita One");
       expect(getFavoritesDropZone()).toBe(null);
       // dropping is not selecting
-      expect(h.state.currentItemFontFamily).toBe(FONT_FAMILY.Excalifont);
+      expect(h.state.currentItemFontFamily).toBe(DEFAULT_NEW_FONT_FAMILY);
 
       expect(await dragToFavorites(getRow())).toBe("Remove favorite");
 

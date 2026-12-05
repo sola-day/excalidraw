@@ -14,6 +14,8 @@ import {
   colorToHex,
   CURSOR_TYPE,
   KEYS,
+  DEFAULT_NEW_FONT_FAMILY,
+  DEFAULT_NEW_ROUGHNESS,
   FONT_FAMILY,
   TEXT_ALIGN,
   THEME,
@@ -2030,7 +2032,7 @@ describe("textWysiwyg", () => {
 
       expect(h.state.editingTextElement).toBe(null);
 
-      expect(text.fontFamily).toEqual(FONT_FAMILY.Excalifont);
+      expect(text.fontFamily).toEqual(DEFAULT_NEW_FONT_FAMILY);
 
       fireEvent.click(screen.getByTitle(/code/i));
 
@@ -2044,7 +2046,7 @@ describe("textWysiwyg", () => {
       });
       expect(
         (h.elements[1] as ExcalidrawTextElementWithContainer).fontFamily,
-      ).toEqual(FONT_FAMILY.Excalifont);
+      ).toEqual(DEFAULT_NEW_FONT_FAMILY);
 
       //redo
       Keyboard.withModifierKeys({ ctrl: true, shift: true }, () => {
@@ -2677,7 +2679,7 @@ describe("textWysiwyg", () => {
           link: null,
           locked: false,
           opacity: 100,
-          roughness: 1,
+          roughness: DEFAULT_NEW_ROUGHNESS,
           roundness: null,
           strokeColor: "#1e1e1e",
           strokeStyle: "solid",

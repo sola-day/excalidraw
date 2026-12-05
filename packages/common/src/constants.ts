@@ -396,6 +396,13 @@ export const STICKY_NOTE_SHADOW_OPACITY = 0.16;
 export const STICKY_NOTE_EDGE_SHADOW_WIDTH = 0.5;
 export const STICKY_NOTE_EDGE_SHADOW_OPACITY = 0.08;
 export const DEFAULT_FONT_FAMILY = FONT_FAMILY.Excalifont;
+/**
+ * Defaults for newly created content (clean, FigJam-like lines). The legacy
+ * `DEFAULT_FONT_FAMILY` / `DEFAULT_ELEMENT_PROPS.roughness` stay hand-drawn
+ * because `restore` uses them to fill in missing fields on existing scenes,
+ * which must not change appearance.
+ */
+export const DEFAULT_NEW_FONT_FAMILY = FONT_FAMILY.Nunito;
 /** number of slots in the font-picker top-picks strip — pick customization
  * (replace / reorder) preserves it. Must equal `DEFAULT_FONTS.length` in
  * `packages/excalidraw/components/FontPicker/FontPicker.tsx` (enforced by
@@ -661,6 +668,9 @@ export const DEFAULT_ELEMENT_PROPS: {
   opacity: 100,
   locked: false,
 };
+
+/** see DEFAULT_NEW_FONT_FAMILY */
+export const DEFAULT_NEW_ROUGHNESS = ROUGHNESS.architect;
 
 export const LIBRARY_SIDEBAR_TAB = "library";
 export const CANVAS_SEARCH_TAB = "search";

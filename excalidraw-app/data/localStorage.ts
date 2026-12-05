@@ -34,6 +34,25 @@ export const importUsernameFromLocalStorage = (): string | null => {
   return null;
 };
 
+/**
+ * The default drawing style switched from hand-drawn to clean lines. The
+ * current item style is persisted, so returning users would keep the old
+ * hand-drawn defaults; drop them once so the new defaults apply. Later picks
+ * are respected.
+ */
+const migrateToCleanStyle = (state: Partial<AppState>) => {
+  try {
+    if (localStorage.getItem(STORAGE_KEYS.STYLE_MIGRATION)) {
+      return;
+    }
+    delete state.currentItemRoughness;
+    delete state.currentItemFontFamily;
+    localStorage.setItem(STORAGE_KEYS.STYLE_MIGRATION, "1");
+  } catch (error: any) {
+    console.error(error);
+  }
+};
+
 export const importFromLocalStorage = () => {
   let savedElements = null;
   let savedState = null;
@@ -57,13 +76,17 @@ export const importFromLocalStorage = () => {
   }
 
   let appState = null;
+  if (!savedState) {
+    // fresh profile: already on the new defaults, nothing to migrate later
+    migrateToCleanStyle({});
+  }
   if (savedState) {
     try {
+      const parsedState = JSON.parse(savedState) as Partial<AppState>;
+      migrateToCleanStyle(parsedState);
       appState = {
         ...getDefaultAppState(),
-        ...clearAppStateForLocalStorage(
-          JSON.parse(savedState) as Partial<AppState>,
-        ),
+        ...clearAppStateForLocalStorage(parsedState),
       };
     } catch (error: any) {
       console.error(error);

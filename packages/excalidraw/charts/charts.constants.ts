@@ -1,6 +1,7 @@
 import {
   COLOR_PALETTE,
-  DEFAULT_FONT_FAMILY,
+  DEFAULT_NEW_FONT_FAMILY,
+  DEFAULT_NEW_ROUGHNESS,
   DEFAULT_FONT_SIZE,
   VERTICAL_ALIGN,
 } from "@excalidraw/common";
@@ -40,11 +41,11 @@ export const RADAR_LEGEND_TEXT_GAP = BAR_GAP;
 // Put all common chart element properties here so properties dialog
 // shows stable values when selecting chart groups.
 export const commonProps = {
-  fillStyle: "hachure",
-  fontFamily: DEFAULT_FONT_FAMILY,
+  fillStyle: "solid",
+  fontFamily: DEFAULT_NEW_FONT_FAMILY,
   fontSize: DEFAULT_FONT_SIZE,
   opacity: 100,
-  roughness: 1,
+  roughness: DEFAULT_NEW_ROUGHNESS,
   strokeColor: COLOR_PALETTE.black,
   roundness: null,
   strokeStyle: "solid",

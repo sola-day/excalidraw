@@ -655,7 +655,7 @@ describe("custom font registration", () => {
       // pasted built-in text must not wait for a resolver to settle
       await vi.waitFor(() =>
         expect(load).toHaveBeenCalledWith(
-          expect.stringContaining("Excalifont"),
+          expect.stringContaining("Nunito"),
           expect.anything(),
         ),
       );

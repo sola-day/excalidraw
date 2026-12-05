@@ -335,10 +335,10 @@ describe("cross-document rendering", () => {
 
   it("loads each editor's current item font through its own ownerDocument.fonts", async () => {
     const defaultFontEditor = mountEditorInOwnDocument();
-    const nunitoEditor = mountEditorInOwnDocument(FONT_FAMILY.Nunito);
+    const excalifontEditor = mountEditorInOwnDocument(FONT_FAMILY.Excalifont);
 
     try {
-      for (const editor of [defaultFontEditor, nunitoEditor]) {
+      for (const editor of [defaultFontEditor, excalifontEditor]) {
         await waitFor(() =>
           expect(
             editor.container.querySelector("canvas.interactive"),
@@ -353,28 +353,28 @@ describe("cross-document rendering", () => {
       // included) through its own document's font faces
       await waitFor(() =>
         expect(defaultFontEditor.fonts.load).toHaveBeenCalledWith(
-          expect.stringContaining("Excalifont"),
+          expect.stringContaining("Nunito"),
           expect.stringContaining("Excalidr"),
         ),
       );
       await waitFor(() =>
-        expect(nunitoEditor.fonts.load).toHaveBeenCalledWith(
-          expect.stringContaining("Nunito"),
+        expect(excalifontEditor.fonts.load).toHaveBeenCalledWith(
+          expect.stringContaining("Excalifont"),
           expect.stringContaining("Excalidr"),
         ),
       );
 
       // ...and never through the other document's
       expect(defaultFontEditor.fonts.load).not.toHaveBeenCalledWith(
-        expect.stringContaining("Nunito"),
-        expect.anything(),
-      );
-      expect(nunitoEditor.fonts.load).not.toHaveBeenCalledWith(
         expect.stringContaining("Excalifont"),
         expect.anything(),
       );
+      expect(excalifontEditor.fonts.load).not.toHaveBeenCalledWith(
+        expect.stringContaining("Nunito"),
+        expect.anything(),
+      );
     } finally {
-      nunitoEditor.cleanup();
+      excalifontEditor.cleanup();
       defaultFontEditor.cleanup();
     }
   });

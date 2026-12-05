@@ -888,7 +888,7 @@ describe("export inputs", () => {
       });
 
       expect(fonts.load).toHaveBeenCalledWith(
-        expect.stringContaining("Excalifont"),
+        expect.stringContaining("Nunito"),
         "hi",
       );
     });
@@ -907,10 +907,7 @@ describe("export inputs", () => {
       config: { environment: { document: ownerDocument } },
     });
 
-    expect(load).toHaveBeenCalledWith(
-      expect.stringContaining("Excalifont"),
-      "hi",
-    );
+    expect(load).toHaveBeenCalledWith(expect.stringContaining("Nunito"), "hi");
   });
 
   it("renders frame decorations per config.frames", async () => {

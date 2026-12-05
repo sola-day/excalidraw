@@ -11,7 +11,7 @@ import {
 } from "@excalidraw/math";
 
 import {
-  DEFAULT_FONT_FAMILY,
+  DEFAULT_NEW_FONT_FAMILY,
   DEFAULT_FONT_SIZE,
   TEXT_ALIGN,
   VERTICAL_ALIGN,
@@ -753,7 +753,7 @@ export const convertToExcalidrawElements = (
         break;
       }
       case "text": {
-        const fontFamily = element?.fontFamily || DEFAULT_FONT_FAMILY;
+        const fontFamily = element?.fontFamily || DEFAULT_NEW_FONT_FAMILY;
         const fontSize = element?.fontSize || DEFAULT_FONT_SIZE;
         const lineHeight = element?.lineHeight || getLineHeight(fontFamily);
         const text = element.text ?? "";

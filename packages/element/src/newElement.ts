@@ -1,6 +1,7 @@
 import {
   DEFAULT_ELEMENT_PROPS,
-  DEFAULT_FONT_FAMILY,
+  DEFAULT_NEW_FONT_FAMILY,
+  DEFAULT_NEW_ROUGHNESS,
   DEFAULT_FONT_SIZE,
   DEFAULT_TEXT_ALIGN,
   DEFAULT_STICKY_NOTE_SIZE,
@@ -97,7 +98,7 @@ const _newElementBase = <T extends ExcalidrawElement>(
     fillStyle = DEFAULT_ELEMENT_PROPS.fillStyle,
     strokeWidth = DEFAULT_ELEMENT_PROPS.strokeWidth,
     strokeStyle = DEFAULT_ELEMENT_PROPS.strokeStyle,
-    roughness = DEFAULT_ELEMENT_PROPS.roughness,
+    roughness = DEFAULT_NEW_ROUGHNESS,
     opacity = DEFAULT_ELEMENT_PROPS.opacity,
     width = 0,
     height = 0,
@@ -351,7 +352,7 @@ export const newTextElement = (
     renderEnvironment?: RenderEnvironment;
   } & ElementConstructorOpts,
 ): NonDeleted<ExcalidrawTextElement> => {
-  const fontFamily = opts.fontFamily || DEFAULT_FONT_FAMILY;
+  const fontFamily = opts.fontFamily || DEFAULT_NEW_FONT_FAMILY;
   const fontSize = opts.fontSize || DEFAULT_FONT_SIZE;
   const lineHeight = opts.lineHeight || getLineHeight(fontFamily);
   const text = normalizeText(opts.text);
