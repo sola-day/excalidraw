@@ -80,12 +80,10 @@ const Preview = ({
   return (
     <div className="VersionHistory__preview">
       {state === "loading" && (
-        <div className="CloudDrawings__empty">Rendering preview…</div>
+        <div className="CloudDrawings__empty">正在生成预览…</div>
       )}
       {state === "error" && (
-        <div className="CloudDrawings__error">
-          Could not render this version.
-        </div>
+        <div className="CloudDrawings__error">无法显示此版本。</div>
       )}
       <div ref={ref} className="VersionHistory__canvas" />
     </div>
@@ -113,7 +111,7 @@ export const VersionHistoryDialog = ({
       setVersions(list);
       setSelected((s) => list.find((v) => v.id === s?.id) || list[0] || null);
     } catch (error: any) {
-      setError(error.message || "Could not load the version history");
+      setError(error.message || "无法加载版本历史");
     }
   }, [drawing.id]);
 
@@ -127,7 +125,7 @@ export const VersionHistoryDialog = ({
     try {
       await fn();
     } catch (error: any) {
-      setError(error.message || "Something went wrong");
+      setError(error.message || "出错了");
     } finally {
       setBusy(false);
     }
@@ -136,20 +134,19 @@ export const VersionHistoryDialog = ({
   return (
     <Dialog
       onCloseRequest={onClose}
-      title={`Version history · ${drawing.name}`}
+      title={`版本历史 · ${drawing.name}`}
       size="wide"
     >
       <div className="CloudDrawings VersionHistory">
         <p className="CloudDrawings__hint">
-          A version is kept automatically at most every 10 minutes while the
-          drawing is being edited. Restoring keeps the current content as a
-          version too, so it can be undone.
+          编辑画布时，系统最多每 10
+          分钟自动保留一个版本。恢复时也会将当前内容保留为一个版本，因此可以撤销。
         </p>
         {canEdit && (
           <div className="CloudDrawings__actions">
             <FilledButton
               variant="outlined"
-              label="Save version now"
+              label="立即保存版本"
               disabled={busy}
               onClick={() =>
                 run(async () => {
@@ -164,11 +161,10 @@ export const VersionHistoryDialog = ({
         )}
         {error && <div className="CloudDrawings__error">{error}</div>}
         {versions === null ? (
-          !error && <div className="CloudDrawings__empty">Loading…</div>
+          !error && <div className="CloudDrawings__empty">加载中…</div>
         ) : versions.length === 0 ? (
           <div className="CloudDrawings__empty">
-            No earlier versions yet. They appear after the drawing has been
-            edited for a while.
+            暂无历史版本。画布编辑一段时间后，版本会显示在这里。
           </div>
         ) : (
           <div className="CloudDrawings__columns">
@@ -191,7 +187,7 @@ export const VersionHistoryDialog = ({
                       {new Date(v.createdAt).toLocaleString()}
                     </span>
                     <span className="CloudDrawings__date">
-                      {v.createdByName || "Unknown"} · {formatSize(v.size)}
+                      {v.createdByName || "未知"} · {formatSize(v.size)}
                     </span>
                   </button>
                 </li>
@@ -204,14 +200,14 @@ export const VersionHistoryDialog = ({
                   {canEdit && (
                     <div className="CloudDrawings__actions">
                       <FilledButton
-                        label="Restore this version"
+                        label="恢复此版本"
                         disabled={busy}
                         onClick={() => {
                           if (
                             !window.confirm(
-                              `Restore the version from ${new Date(
+                              `恢复到 ${new Date(
                                 selected.createdAt,
-                              ).toLocaleString()}? The current content is kept as a version.`,
+                              ).toLocaleString()} 的版本？当前内容会保留为一个版本。`,
                             )
                           ) {
                             return;

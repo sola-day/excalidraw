@@ -23,10 +23,10 @@ const stripHash = () =>
   );
 
 const ROLE_LABEL: Record<Role, string> = {
-  owner: "owner",
-  admin: "an admin",
-  editor: "an editor",
-  viewer: "a viewer",
+  owner: "所有者",
+  admin: "管理员",
+  editor: "可编辑",
+  viewer: "仅查看",
 };
 
 export const InviteHandler = () => {
@@ -54,9 +54,7 @@ export const InviteHandler = () => {
     }
     getInvite(token)
       .then(setInvite)
-      .catch((error) =>
-        setError(error.message || "This invite link is invalid."),
-      );
+      .catch((error) => setError(error.message || "此邀请链接无效。"));
   }, [token, authState.status]);
 
   if (!token || authState.status === "loading") {
@@ -72,36 +70,32 @@ export const InviteHandler = () => {
 
   if (authState.status === "signedOut") {
     return (
-      <Dialog onCloseRequest={close} title="Join a team" size="small">
+      <Dialog onCloseRequest={close} title="加入团队" size="small">
         <div className="CloudDrawings">
-          <p>Sign in with Sola to accept this team invitation.</p>
+          <p>使用 Sola 登录以接受此团队邀请。</p>
           {/* signIn() keeps the invite link and brings you back to it */}
-          <FilledButton
-            size="large"
-            label="Sign in with Sola"
-            onClick={signIn}
-          />
+          <FilledButton size="large" label="使用 Sola 登录" onClick={signIn} />
         </div>
       </Dialog>
     );
   }
 
   return (
-    <Dialog onCloseRequest={close} title="Join a team" size="small">
+    <Dialog onCloseRequest={close} title="加入团队" size="small">
       <div className="CloudDrawings">
         {error ? (
           <div className="CloudDrawings__error">{error}</div>
         ) : !invite ? (
-          <div className="CloudDrawings__empty">Checking the invitation…</div>
+          <div className="CloudDrawings__empty">正在验证邀请…</div>
         ) : (
           <>
             <p>
-              Join <strong>{invite.workspaceName}</strong> as{" "}
-              {ROLE_LABEL[invite.role]}?
+              加入 <strong>{invite.workspaceName}</strong>，权限为“
+              {ROLE_LABEL[invite.role]}”？
             </p>
             <div className="CloudDrawings__actions">
               <FilledButton
-                label="Join team"
+                label="加入团队"
                 status={busy ? "loading" : null}
                 onClick={async () => {
                   setBusy(true);
@@ -111,7 +105,7 @@ export const InviteHandler = () => {
                     setWorkspaceId(workspaceId);
                     setDialogOpen(true);
                   } catch (error: any) {
-                    setError(error.message || "Could not join the team.");
+                    setError(error.message || "无法加入团队。");
                   } finally {
                     setBusy(false);
                   }
@@ -120,7 +114,7 @@ export const InviteHandler = () => {
               <FilledButton
                 variant="outlined"
                 color="muted"
-                label="Not now"
+                label="暂不加入"
                 onClick={close}
               />
             </div>

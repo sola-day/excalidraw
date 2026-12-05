@@ -46,13 +46,13 @@ const formatTime = (iso: string) => {
   const date = new Date(iso);
   const diff = Date.now() - date.getTime();
   if (diff < 60_000) {
-    return "just now";
+    return "刚刚";
   }
   if (diff < 3_600_000) {
-    return `${Math.floor(diff / 60_000)} min ago`;
+    return `${Math.floor(diff / 60_000)} 分钟前`;
   }
   if (diff < 86_400_000) {
-    return `${Math.floor(diff / 3_600_000)} h ago`;
+    return `${Math.floor(diff / 3_600_000)} 小时前`;
   }
   return date.toLocaleDateString();
 };
@@ -97,7 +97,7 @@ export const CommentsPanel = ({
       await loadComments(drawingId);
       setError("");
     } catch (error: any) {
-      setError(error.message || "Could not load comments");
+      setError(error.message || "无法加载评论");
     }
   }, [drawingId]);
 
@@ -126,18 +126,15 @@ export const CommentsPanel = ({
   if (authState.status !== "signedIn") {
     return (
       <div className="CommentsPanel CommentsPanel--empty">
-        <p>Sign in to comment on drawings saved in My drawings.</p>
-        <FilledButton label="Sign in with Sola" onClick={signIn} />
+        <p>登录后即可评论保存在我的画布中的画布。</p>
+        <FilledButton label="使用 Sola 登录" onClick={signIn} />
       </div>
     );
   }
   if (!drawing) {
     return (
       <div className="CommentsPanel CommentsPanel--empty">
-        <p>
-          Comments belong to drawings saved in My drawings. Open or save one to
-          comment on it.
-        </p>
+        <p>评论仅适用于保存在我的画布中的画布。打开或保存一个画布即可评论。</p>
       </div>
     );
   }
@@ -149,7 +146,7 @@ export const CommentsPanel = ({
       await fn();
       await refresh();
     } catch (error: any) {
-      setError(error.message || "Something went wrong");
+      setError(error.message || "出错了");
     } finally {
       setBusy(false);
     }
@@ -193,7 +190,7 @@ export const CommentsPanel = ({
         {c.avatarUrl && (
           <img src={c.avatarUrl} alt="" referrerPolicy="no-referrer" />
         )}
-        <strong>{c.userName || "Someone"}</strong>
+        <strong>{c.userName || "某人"}</strong>
         <span title={new Date(c.createdAt).toLocaleString()}>
           {formatTime(c.createdAt)}
         </span>
@@ -205,12 +202,12 @@ export const CommentsPanel = ({
             type="button"
             disabled={busy}
             onClick={() => {
-              if (window.confirm("Delete this comment?")) {
+              if (window.confirm("删除这条评论？")) {
                 run(() => deleteComment(c.id));
               }
             }}
           >
-            Delete
+            删除
           </button>
         </div>
       )}
@@ -221,7 +218,7 @@ export const CommentsPanel = ({
     <div className="CommentsPanel">
       <div className="CommentsPanel__new">
         <textarea
-          placeholder="Add a comment"
+          placeholder="添加评论"
           value={body}
           rows={3}
           onChange={(event) => setBody(event.target.value)}
@@ -245,9 +242,9 @@ export const CommentsPanel = ({
               type="button"
               className="CommentsPanel__chip"
               onClick={() => setPendingPin(null)}
-              title="Remove the pin"
+              title="移除图钉"
             >
-              Pinned to canvas ✕
+              已固定到画布 ✕
             </button>
           ) : (
             <button
@@ -255,11 +252,11 @@ export const CommentsPanel = ({
               className="CommentsPanel__chip"
               onClick={() => setPlacing(!placing)}
             >
-              {placing ? "Click the canvas… (Esc)" : "Pin to canvas"}
+              {placing ? "点击画布…（Esc）" : "固定到画布"}
             </button>
           )}
           <FilledButton
-            label="Comment"
+            label="评论"
             disabled={busy || !body.trim()}
             onClick={postComment}
           />
@@ -275,14 +272,14 @@ export const CommentsPanel = ({
             checked={showResolved}
             onChange={(event) => setShowResolved(event.target.checked)}
           />
-          Show resolved ({resolvedCount})
+          显示已解决（{resolvedCount}）
         </label>
       )}
 
       {comments === null ? (
-        <div className="CommentsPanel__hint">Loading…</div>
+        <div className="CommentsPanel__hint">加载中…</div>
       ) : visibleRoots.length === 0 ? (
-        <div className="CommentsPanel__hint">No comments yet.</div>
+        <div className="CommentsPanel__hint">暂无评论。</div>
       ) : (
         <ul className="CommentsPanel__threads">
           {visibleRoots.map((thread) => (
@@ -300,7 +297,7 @@ export const CommentsPanel = ({
                 <button
                   type="button"
                   className="CommentsPanel__pinLink"
-                  title="Show on canvas"
+                  title="在画布上显示"
                   onClick={() => showOnCanvas(thread)}
                 >
                   {roots.indexOf(thread) + 1}
@@ -321,7 +318,7 @@ export const CommentsPanel = ({
                     setReply("");
                   }}
                 >
-                  Reply
+                  回复
                 </button>
                 {(thread.userId === myId || canModerate) && (
                   <button
@@ -335,7 +332,7 @@ export const CommentsPanel = ({
                       )
                     }
                   >
-                    {thread.resolved ? "Reopen" : "Resolve"}
+                    {thread.resolved ? "重新打开" : "解决"}
                   </button>
                 )}
               </div>
@@ -343,7 +340,7 @@ export const CommentsPanel = ({
                 <div className="CommentsPanel__new">
                   <textarea
                     autoFocus
-                    placeholder="Reply"
+                    placeholder="回复"
                     value={reply}
                     rows={2}
                     onChange={(event) => setReply(event.target.value)}
@@ -351,7 +348,7 @@ export const CommentsPanel = ({
                   />
                   <div className="CommentsPanel__row">
                     <FilledButton
-                      label="Reply"
+                      label="回复"
                       disabled={busy || !reply.trim()}
                       onClick={() =>
                         run(async () => {
@@ -454,7 +451,7 @@ export const CommentPins = ({
               left: toViewport(c.x, c.y).x,
               top: toViewport(c.x, c.y).y,
             }}
-            title={`${c.userName || "Someone"}: ${c.body}`}
+            title={`${c.userName || "某人"}: ${c.body}`}
             onClick={() => setActiveThread(c.id)}
           >
             {index + 1}
@@ -486,7 +483,7 @@ export const CommentPins = ({
             setPlacing(false);
           }}
         >
-          <span>Click where the comment belongs · Esc to cancel</span>
+          <span>点击要添加评论的位置 · 按 Esc 取消</span>
         </div>
       )}
     </>

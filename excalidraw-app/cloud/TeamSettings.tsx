@@ -21,10 +21,10 @@ import {
 import type { Member, Role, Workspace } from "./cloudApi";
 
 const ROLE_LABEL: Record<Role, string> = {
-  owner: "Owner",
-  admin: "Admin",
-  editor: "Editor",
-  viewer: "Viewer",
+  owner: "所有者",
+  admin: "管理员",
+  editor: "可编辑",
+  viewer: "仅查看",
 };
 
 export const TeamSettings = ({
@@ -56,7 +56,7 @@ export const TeamSettings = ({
     try {
       setMembers(await listMembers(workspace.id));
     } catch (error: any) {
-      setError(error.message || "Could not load members");
+      setError(error.message || "无法加载成员");
     }
   }, [workspace.id]);
 
@@ -72,7 +72,7 @@ export const TeamSettings = ({
     try {
       await fn();
     } catch (error: any) {
-      setError(error.message || "Something went wrong");
+      setError(error.message || "出错了");
     } finally {
       setBusy(false);
     }
@@ -94,9 +94,9 @@ export const TeamSettings = ({
 
       {isAdmin && (
         <div className="CloudDrawings__new">
-          <TextField label="Team name" value={name} onChange={setName} />
+          <TextField label="团队名称" value={name} onChange={setName} />
           <FilledButton
-            label="Rename"
+            label="重命名"
             disabled={busy || !name.trim() || name.trim() === workspace.name}
             onClick={() =>
               run(async () => {
@@ -110,15 +110,14 @@ export const TeamSettings = ({
 
       {isAdmin && (
         <section>
-          <h3>Invite people</h3>
+          <h3>邀请成员</h3>
           <p className="CloudDrawings__hint">
-            Anyone with the link can join after signing in with Sola. Links
-            expire after 7 days.
+            任何拥有链接的人使用 Sola 登录后即可加入。链接 7 天后失效。
           </p>
           <div className="CloudDrawings__actions">
             <select
               className="CloudDrawings__select"
-              aria-label="Role for new members"
+              aria-label="新成员的角色"
               value={inviteRole}
               onChange={(event) => setInviteRole(event.target.value as Role)}
             >
@@ -129,7 +128,7 @@ export const TeamSettings = ({
               ))}
             </select>
             <FilledButton
-              label="Create invite link"
+              label="创建邀请链接"
               disabled={busy}
               onClick={() =>
                 run(async () => {
@@ -143,13 +142,13 @@ export const TeamSettings = ({
           {invite && (
             <div className="CloudDrawings__new">
               <TextField
-                label={`Invite link (joins as ${ROLE_LABEL[invite.role]})`}
+                label={`邀请链接（加入后权限：${ROLE_LABEL[invite.role]}）`}
                 value={invite.url}
                 readonly
                 selectOnRender
               />
               <FilledButton
-                label={copied ? "Copied" : "Copy"}
+                label={copied ? "已复制" : "复制"}
                 status={copied ? "success" : null}
                 onClick={async () => {
                   await copyTextToSystemClipboard(invite.url);
@@ -162,9 +161,9 @@ export const TeamSettings = ({
       )}
 
       <section>
-        <h3>Members{members ? ` (${members.length})` : ""}</h3>
+        <h3>成员{members ? `（${members.length}）` : ""}</h3>
         {members === null ? (
-          <div className="CloudDrawings__empty">Loading…</div>
+          <div className="CloudDrawings__empty">加载中…</div>
         ) : (
           <ul className="CloudDrawings__list">
             {members.map((m) => (
@@ -179,7 +178,7 @@ export const TeamSettings = ({
                   )}
                   <span className="CloudDrawings__name">
                     {m.name}
-                    {m.userId === myId ? " (you)" : ""}
+                    {m.userId === myId ? "（你）" : ""}
                   </span>
                 </span>
                 <div className="CloudDrawings__actions">
@@ -187,7 +186,7 @@ export const TeamSettings = ({
                     <>
                       <select
                         className="CloudDrawings__select"
-                        aria-label={`Role of ${m.name}`}
+                        aria-label={`${m.name} 的角色`}
                         value={m.role}
                         disabled={busy}
                         onChange={(event) =>
@@ -212,12 +211,10 @@ export const TeamSettings = ({
                       <FilledButton
                         variant="outlined"
                         color="danger"
-                        label="Remove"
+                        label="移除"
                         disabled={busy}
                         onClick={() => {
-                          if (
-                            window.confirm(`Remove ${m.name} from the team?`)
-                          ) {
+                          if (window.confirm(`将 ${m.name} 移出团队？`)) {
                             run(async () => {
                               await removeMember(workspace.id, m.userId);
                               await refresh();
@@ -244,10 +241,10 @@ export const TeamSettings = ({
           <FilledButton
             variant="outlined"
             color="danger"
-            label="Leave team"
+            label="退出团队"
             disabled={busy}
             onClick={() => {
-              if (window.confirm(`Leave "${workspace.name}"?`)) {
+              if (window.confirm(`退出“${workspace.name}”？`)) {
                 run(async () => {
                   await removeMember(workspace.id, myId);
                   await onLeft();
@@ -260,12 +257,12 @@ export const TeamSettings = ({
           <FilledButton
             variant="outlined"
             color="danger"
-            label="Delete team"
+            label="删除团队"
             disabled={busy}
             onClick={() => {
               if (
                 window.prompt(
-                  `This deletes "${workspace.name}" with all its drawings for every member. Type the team name to confirm.`,
+                  `这将删除“${workspace.name}”及其所有画布，所有成员都将无法访问。请输入团队名称以确认。`,
                 ) === workspace.name
               ) {
                 run(async () => {

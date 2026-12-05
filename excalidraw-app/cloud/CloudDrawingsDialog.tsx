@@ -53,9 +53,9 @@ const formatDate = (iso: string) => {
 
 const statusLabel: Record<CloudSaveStatus, string> = {
   idle: "",
-  saving: "Saving…",
-  saved: "Saved",
-  error: "Not saved",
+  saving: "保存中…",
+  saved: "已保存",
+  error: "未保存",
 };
 
 type FolderNode = Collection & { children: FolderNode[]; depth: number };
@@ -137,8 +137,10 @@ export const CloudDrawingsDialog = ({
     null;
   const canEdit = atLeast(workspace?.role, "editor");
   const folderRows = useMemo(() => buildFolderRows(collections), [collections]);
-  const workspaceName = (id: string) =>
-    workspaces?.find((w) => w.id === id)?.name || "";
+  const workspaceName = (id: string) => {
+    const ws = workspaces?.find((w) => w.id === id);
+    return !ws ? "" : ws.kind === "personal" ? "个人" : ws.name;
+  };
   const searching = query.trim().length > 0;
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -147,7 +149,7 @@ export const CloudDrawingsDialog = ({
     try {
       await fn();
     } catch (error: any) {
-      setError(error.message || "Something went wrong");
+      setError(error.message || "出错了");
     } finally {
       setBusy(false);
     }
@@ -176,14 +178,14 @@ export const CloudDrawingsDialog = ({
       setDrawings(list);
       setError("");
     } catch (error: any) {
-      setError(error.message || "Could not load your drawings");
+      setError(error.message || "无法加载你的画布");
     }
   }, [workspace, folder]);
 
   useEffect(() => {
     if (signedIn) {
       loadWorkspaces().catch((error) =>
-        setError(error.message || "Could not load your workspaces"),
+        setError(error.message || "无法加载你的空间"),
       );
     }
   }, [signedIn, loadWorkspaces]);
@@ -203,19 +205,19 @@ export const CloudDrawingsDialog = ({
     const timer = window.setTimeout(() => {
       listCloudDrawings({ workspaceId: "all", q })
         .then(setResults)
-        .catch((error) => setError(error.message || "Search failed"));
+        .catch((error) => setError(error.message || "搜索失败"));
     }, 300);
     return () => window.clearTimeout(timer);
   }, [query]);
 
   if (!signedIn) {
     return (
-      <Dialog onCloseRequest={onClose} title="My drawings" size="small">
+      <Dialog onCloseRequest={onClose} title="我的画布" size="small">
         <div className="CloudDrawings">
-          <p>Sign in to save drawings to the cloud and open them anywhere.</p>
+          <p>登录后即可将画布保存到云端，随时随地打开。</p>
           <FilledButton
             size="large"
-            label="Sign in with Sola"
+            label="使用 Sola 登录"
             onClick={signIn}
             status={authState.status === "loading" ? "loading" : null}
           />
@@ -236,14 +238,14 @@ export const CloudDrawingsDialog = ({
       return;
     }
     if (isCollaborating && !cloudCollabActive) {
-      setError("Stop the live collaboration session to open a drawing.");
+      setError("请先结束实时协作，再打开画布。");
       return;
     }
     if (
       !current &&
       excalidrawAPI.getSceneElements().length &&
       !window.confirm(
-        `Replace the current canvas with "${drawing.name}"? The current canvas isn't saved to My drawings.`,
+        `用“${drawing.name}”替换当前画布？当前画布尚未保存到我的画布。`,
       )
     ) {
       return;
@@ -263,9 +265,7 @@ export const CloudDrawingsDialog = ({
   const onSaveAsNew = () =>
     run(async () => {
       if (isCollaborating && !cloudCollabActive) {
-        throw new Error(
-          "Stop the live collaboration session before saving it as a drawing.",
-        );
+        throw new Error("请先结束实时协作，再将其保存为画布。");
       }
       if (!workspace) {
         return;
@@ -300,7 +300,7 @@ export const CloudDrawingsDialog = ({
     });
 
   const onDelete = (drawing: CloudDrawingMeta) => {
-    if (!window.confirm(`Delete "${drawing.name}"?`)) {
+    if (!window.confirm(`删除“${drawing.name}”？`)) {
       return;
     }
     run(async () => {
@@ -313,7 +313,7 @@ export const CloudDrawingsDialog = ({
   };
 
   const onNewTeam = () => {
-    const name = window.prompt("Team name");
+    const name = window.prompt("团队名称");
     if (!name?.trim()) {
       return;
     }
@@ -328,7 +328,7 @@ export const CloudDrawingsDialog = ({
     if (!workspace) {
       return;
     }
-    const name = window.prompt("Folder name");
+    const name = window.prompt("文件夹名称");
     if (!name?.trim()) {
       return;
     }
@@ -345,7 +345,7 @@ export const CloudDrawingsDialog = ({
   };
 
   const onRenameFolder = (c: Collection) => {
-    const name = window.prompt("Rename folder", c.name);
+    const name = window.prompt("重命名文件夹", c.name);
     if (!name?.trim() || name.trim() === c.name) {
       return;
     }
@@ -364,7 +364,7 @@ export const CloudDrawingsDialog = ({
   const onDeleteFolder = (c: Collection) => {
     if (
       !window.confirm(
-        `Delete the folder "${c.name}" and its sub-folders? Drawings inside are kept and move to "Not in a folder".`,
+        `删除文件夹“${c.name}”及其子文件夹？其中的画布会保留，并移至“未归档”。`,
       )
     ) {
       return;
@@ -381,7 +381,7 @@ export const CloudDrawingsDialog = ({
   const currentPanel = current && (
     <div className="CloudDrawings__current">
       <div>
-        Open: <strong>{current.name}</strong>
+        当前打开：<strong>{current.name}</strong>
         {workspaceName(current.workspaceId) && (
           <span className="CloudDrawings__tag">
             {workspaceName(current.workspaceId)}
@@ -389,11 +389,11 @@ export const CloudDrawingsDialog = ({
         )}
         <span className="CloudDrawings__status">
           {!atLeast(current.role, "editor")
-            ? "View only"
+            ? "仅查看"
             : cloudCollabActive
-            ? `Live with your team · ${statusLabel[saveStatus]}`
+            ? `正在与团队实时协作 · ${statusLabel[saveStatus]}`
             : isCollaborating
-            ? "Autosave paused during live collaboration"
+            ? "实时协作期间已暂停自动保存"
             : statusLabel[saveStatus]}
         </span>
       </div>
@@ -401,7 +401,7 @@ export const CloudDrawingsDialog = ({
         {atLeast(current.role, "editor") && (
           <FilledButton
             variant="outlined"
-            label="Save now"
+            label="立即保存"
             disabled={busy || (isCollaborating && !cloudCollabActive)}
             onClick={() =>
               run(async () => {
@@ -413,7 +413,7 @@ export const CloudDrawingsDialog = ({
         )}
         <FilledButton
           variant="outlined"
-          label="Version history"
+          label="版本历史"
           disabled={busy}
           onClick={() => {
             onClose();
@@ -423,7 +423,7 @@ export const CloudDrawingsDialog = ({
         <FilledButton
           variant="outlined"
           color="muted"
-          label="Close drawing"
+          label="关闭画布"
           disabled={busy}
           onClick={() => closeCloudDrawing(excalidrawAPI)}
         />
@@ -459,14 +459,14 @@ export const CloudDrawingsDialog = ({
             />
             <div className="CloudDrawings__actions">
               <FilledButton
-                label="Rename"
+                label="重命名"
                 disabled={busy || !renaming.name.trim()}
                 onClick={() => onRename(drawing.id, renaming.name)}
               />
               <FilledButton
                 variant="outlined"
                 color="muted"
-                label="Cancel"
+                label="取消"
                 onClick={() => setRenaming(null)}
               />
             </div>
@@ -478,12 +478,14 @@ export const CloudDrawingsDialog = ({
               className="CloudDrawings__open"
               disabled={busy}
               onClick={() => onOpen(drawing)}
-              title="Open"
+              title="打开"
             >
               <span className="CloudDrawings__name">{drawing.name}</span>
               <span className="CloudDrawings__date">
                 {inSearch && ws && (
-                  <span className="CloudDrawings__tag">{ws.name}</span>
+                  <span className="CloudDrawings__tag">
+                    {workspaceName(ws.id)}
+                  </span>
                 )}
                 {formatDate(drawing.updatedAt)}
                 {drawing.updatedByName && ` · ${drawing.updatedByName}`}
@@ -494,15 +496,15 @@ export const CloudDrawingsDialog = ({
                 {!inSearch && (
                   <select
                     className="CloudDrawings__select"
-                    aria-label="Move to folder"
-                    title="Move to folder"
+                    aria-label="移动到文件夹"
+                    title="移动到文件夹"
                     disabled={busy}
                     value={drawing.collectionId || ""}
                     onChange={(event) =>
                       onMove(drawing, event.target.value || null)
                     }
                   >
-                    <option value="">Not in a folder</option>
+                    <option value="">未归档</option>
                     {folderRows.map((c) => (
                       <option key={c.id} value={c.id}>
                         {"  ".repeat(c.depth)}
@@ -514,7 +516,7 @@ export const CloudDrawingsDialog = ({
                 <FilledButton
                   variant="outlined"
                   color="muted"
-                  label="Rename"
+                  label="重命名"
                   disabled={busy}
                   onClick={() =>
                     setRenaming({ id: drawing.id, name: drawing.name })
@@ -523,7 +525,7 @@ export const CloudDrawingsDialog = ({
                 <FilledButton
                   variant="outlined"
                   color="danger"
-                  label="Delete"
+                  label="删除"
                   disabled={busy}
                   onClick={() => onDelete(drawing)}
                 />
@@ -536,31 +538,31 @@ export const CloudDrawingsDialog = ({
   };
 
   return (
-    <Dialog onCloseRequest={onClose} title="My drawings" size="wide">
+    <Dialog onCloseRequest={onClose} title="我的画布" size="wide">
       <div className="CloudDrawings">
         <div className="CloudDrawings__toolbar">
           <select
             className="CloudDrawings__select CloudDrawings__workspace"
-            aria-label="Workspace"
+            aria-label="空间"
             value={workspace?.id || ""}
             onChange={(event) => selectWorkspace(event.target.value)}
           >
             {workspaces?.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.kind === "personal" ? "Personal" : `${w.name} (team)`}
+                {w.kind === "personal" ? "个人" : `${w.name}（团队）`}
               </option>
             ))}
           </select>
           <FilledButton
             variant="outlined"
-            label="New team"
+            label="新建团队"
             disabled={busy}
             onClick={onNewTeam}
           />
           {workspace?.kind === "team" && (
             <FilledButton
               variant="outlined"
-              label={view === "team" ? "Back to drawings" : "Team settings"}
+              label={view === "team" ? "返回画布列表" : "团队设置"}
               onClick={() =>
                 setView((v) => (v === "team" ? "drawings" : "team"))
               }
@@ -569,7 +571,7 @@ export const CloudDrawingsDialog = ({
           <div className="CloudDrawings__search">
             <TextField
               type="search"
-              placeholder="Search all drawings"
+              placeholder="搜索全部画布"
               value={query}
               onChange={setQuery}
             />
@@ -592,9 +594,9 @@ export const CloudDrawingsDialog = ({
         ) : searching ? (
           <div className="CloudDrawings__main">
             {results === null ? (
-              <div className="CloudDrawings__empty">Searching…</div>
+              <div className="CloudDrawings__empty">搜索中…</div>
             ) : results.length === 0 ? (
-              <div className="CloudDrawings__empty">No drawings match.</div>
+              <div className="CloudDrawings__empty">没有匹配的画布。</div>
             ) : (
               <ul className="CloudDrawings__list">
                 {results.map((d) => renderDrawing(d, true))}
@@ -607,10 +609,10 @@ export const CloudDrawingsDialog = ({
             {canEdit && (
               <div className="CloudDrawings__new">
                 <TextField
-                  label={`Save the current canvas as a new drawing in ${
-                    workspace?.kind === "team" ? workspace.name : "Personal"
+                  label={`将当前画布另存为新画布，保存到 ${
+                    workspace?.kind === "team" ? workspace.name : "个人"
                   }${selectedFolder ? ` / ${selectedFolder.name}` : ""}`}
-                  placeholder="Name"
+                  placeholder="名称"
                   value={newName}
                   onChange={setNewName}
                   onKeyDown={(event) => {
@@ -620,27 +622,27 @@ export const CloudDrawingsDialog = ({
                   }}
                 />
                 <FilledButton
-                  label="Save to cloud"
+                  label="保存到云端"
                   disabled={busy}
                   onClick={onSaveAsNew}
                 />
               </div>
             )}
             <div className="CloudDrawings__columns">
-              <nav className="CloudDrawings__folders" aria-label="Folders">
+              <nav className="CloudDrawings__folders" aria-label="文件夹">
                 <button
                   type="button"
                   className={folder === "all" ? "is-selected" : ""}
                   onClick={() => setFolder("all")}
                 >
-                  All drawings
+                  全部画布
                 </button>
                 <button
                   type="button"
                   className={folder === "root" ? "is-selected" : ""}
                   onClick={() => setFolder("root")}
                 >
-                  Not in a folder
+                  未归档
                 </button>
                 {folderRows.map((c) => (
                   <button
@@ -661,7 +663,7 @@ export const CloudDrawingsDialog = ({
                   <div className="CloudDrawings__folderActions">
                     <FilledButton
                       variant="outlined"
-                      label="New folder"
+                      label="新建文件夹"
                       disabled={busy}
                       onClick={onNewFolder}
                     />
@@ -670,14 +672,14 @@ export const CloudDrawingsDialog = ({
                         <FilledButton
                           variant="outlined"
                           color="muted"
-                          label="Rename"
+                          label="重命名"
                           disabled={busy}
                           onClick={() => onRenameFolder(selectedFolder)}
                         />
                         <select
                           className="CloudDrawings__select"
-                          aria-label="Move folder into"
-                          title="Move folder into"
+                          aria-label="将文件夹移动到"
+                          title="将文件夹移动到"
                           disabled={busy}
                           value={selectedFolder.parentId || ""}
                           onChange={(event) =>
@@ -687,7 +689,7 @@ export const CloudDrawingsDialog = ({
                             )
                           }
                         >
-                          <option value="">Top level</option>
+                          <option value="">顶层</option>
                           {folderRows
                             .filter(
                               (c) =>
@@ -706,7 +708,7 @@ export const CloudDrawingsDialog = ({
                         <FilledButton
                           variant="outlined"
                           color="danger"
-                          label="Delete folder"
+                          label="删除文件夹"
                           disabled={busy}
                           onClick={() => onDeleteFolder(selectedFolder)}
                         />
@@ -717,11 +719,9 @@ export const CloudDrawingsDialog = ({
               </nav>
               <div className="CloudDrawings__main">
                 {drawings === null ? (
-                  !error && <div className="CloudDrawings__empty">Loading…</div>
+                  !error && <div className="CloudDrawings__empty">加载中…</div>
                 ) : drawings.length === 0 ? (
-                  <div className="CloudDrawings__empty">
-                    No drawings here yet.
-                  </div>
+                  <div className="CloudDrawings__empty">这里还没有画布。</div>
                 ) : (
                   <ul className="CloudDrawings__list">
                     {drawings.map((d) => renderDrawing(d, false))}
