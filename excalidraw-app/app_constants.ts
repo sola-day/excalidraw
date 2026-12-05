@@ -46,6 +46,7 @@ export const STORAGE_KEYS = {
   VERSION_FILES: "version-files",
   // set once the clean-lines default style migration has run
   STYLE_MIGRATION: "excalidraw-style-clean-v1",
+  SHARP_MIGRATION: "excalidraw-style-sharp-v1",
 
   IDB_LIBRARY: "excalidraw-library",
   IDB_TTD_CHATS: "excalidraw-ttd-chats",

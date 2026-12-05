@@ -61,6 +61,28 @@ const migrateToCleanStyle = (state: Partial<AppState>) => {
   }
 };
 
+/**
+ * One-time migration: new rectangles/diamonds default to sharp corners.
+ * Drop a previously persisted "round" preference once.
+ */
+const migrateToSharpCorners = (state: Partial<AppState>) => {
+  try {
+    if (localStorage.getItem(STORAGE_KEYS.SHARP_MIGRATION)) {
+      return;
+    }
+    if ("currentItemRoundness" in state) {
+      delete state.currentItemRoundness;
+      localStorage.setItem(
+        STORAGE_KEYS.LOCAL_STORAGE_APP_STATE,
+        JSON.stringify(state),
+      );
+    }
+    localStorage.setItem(STORAGE_KEYS.SHARP_MIGRATION, "1");
+  } catch (error: any) {
+    console.error(error);
+  }
+};
+
 export const importFromLocalStorage = () => {
   let savedElements = null;
   let savedState = null;
@@ -87,11 +109,13 @@ export const importFromLocalStorage = () => {
   if (!savedState) {
     // fresh profile: already on the new defaults, nothing to migrate later
     migrateToCleanStyle({});
+    migrateToSharpCorners({});
   }
   if (savedState) {
     try {
       const parsedState = JSON.parse(savedState) as Partial<AppState>;
       migrateToCleanStyle(parsedState);
+      migrateToSharpCorners(parsedState);
       appState = {
         ...getDefaultAppState(),
         ...clearAppStateForLocalStorage(parsedState),
