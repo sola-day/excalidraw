@@ -45,8 +45,16 @@ const migrateToCleanStyle = (state: Partial<AppState>) => {
     if (localStorage.getItem(STORAGE_KEYS.STYLE_MIGRATION)) {
       return;
     }
-    delete state.currentItemRoughness;
-    delete state.currentItemFontFamily;
+    if ("currentItemRoughness" in state || "currentItemFontFamily" in state) {
+      delete state.currentItemRoughness;
+      delete state.currentItemFontFamily;
+      // persist, so later reads of the saved state (tab sync) don't bring
+      // the old style back
+      localStorage.setItem(
+        STORAGE_KEYS.LOCAL_STORAGE_APP_STATE,
+        JSON.stringify(state),
+      );
+    }
     localStorage.setItem(STORAGE_KEYS.STYLE_MIGRATION, "1");
   } catch (error: any) {
     console.error(error);
