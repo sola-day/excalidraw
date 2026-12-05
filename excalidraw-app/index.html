@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
+    <script>
+      // Old public domain: move visitors to the primary domain, keeping
+      // path, query and #hash (collab room / share links live in the hash).
+      if (window.location.hostname === "create.raindrop.link") {
+        window.location.replace(
+          "https://create.sola.day" +
+            window.location.pathname +
+            window.location.search +
+            window.location.hash,
+        );
+      }
+    </script>
     <meta charset="utf-8" />
     <title>Excalidraw Whiteboard</title>
     <meta
