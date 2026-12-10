@@ -136,7 +136,7 @@ const lazyChunksPlugin = (
   },
 });
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   // To load .env variables
   const envVars = loadEnv(mode, `../`);
   // mermaid (+ its many deps & per-diagram chunks) is lazy-loaded and large,
@@ -211,6 +211,8 @@ export default defineConfig(({ mode }) => {
         },
       },
       sourcemap: true,
+      // gzip-measuring every chunk costs memory; the Atlas builder has 1.5 GB
+      reportCompressedSize: false,
       // don't auto-inline small assets (i.e. fonts hosted on CDN)
       assetsInlineLimit: 0,
     },
@@ -230,17 +232,21 @@ export default defineConfig(({ mode }) => {
         MERMAID_CHUNKS_LIST_NAME,
       ),
       react(),
-      checker({
-        typescript: true,
-        eslint:
-          envVars.VITE_APP_ENABLE_ESLINT === "false"
-            ? undefined
-            : { lintCommand: 'eslint "./**/*.{js,ts,tsx}"' },
-        overlay: {
-          initialIsOpen: envVars.VITE_APP_COLLAPSE_OVERLAY === "false",
-          badgeStyle: "margin-bottom: 4rem; margin-left: 1rem",
-        },
-      }),
+      // Type-checking and linting run as their own CI steps. In `vite build`
+      // the checker's full tsc run comes after bundling and pushes the build
+      // past the Atlas builder's 1.5 GB memory limit.
+      command === "serve" &&
+        checker({
+          typescript: true,
+          eslint:
+            envVars.VITE_APP_ENABLE_ESLINT === "false"
+              ? undefined
+              : { lintCommand: 'eslint "./**/*.{js,ts,tsx}"' },
+          overlay: {
+            initialIsOpen: envVars.VITE_APP_COLLAPSE_OVERLAY === "false",
+            badgeStyle: "margin-bottom: 4rem; margin-left: 1rem",
+          },
+        }),
       svgrPlugin(),
       ViteEjsPlugin(),
       VitePWA({
