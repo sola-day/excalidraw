@@ -9,6 +9,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { atom, appJotaiStore } from "../app-jotai";
 import { authStateAtom } from "../auth/auth";
+import { drawingIdFromPath } from "../cloud/drawingUrl";
 import {
   autoSaveAsNewDrawing,
   autosaveState,
@@ -27,7 +28,9 @@ export const parseSharedLink = (hash: string): SharedLink | null => {
   return match ? { id: match[1], key: match[2] } : null;
 };
 
-const initial = parseSharedLink(window.location.hash);
+const initial = drawingIdFromPath()
+  ? null
+  : parseSharedLink(window.location.hash);
 if (initial) {
   // nothing from the shared view may overwrite the visitor's local canvas
   LocalData.pauseSave("sharedView");

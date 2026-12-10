@@ -12,6 +12,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useAtom, useAtomValue, useSetAtom } from "../app-jotai";
 import { authStateAtom, signIn } from "../auth/auth";
 
+import { drawingPath } from "./drawingUrl";
 import {
   atLeast,
   createCollection,
@@ -491,28 +492,37 @@ export const CloudDrawingsDialog = ({
                 {drawing.updatedByName && ` · ${drawing.updatedByName}`}
               </span>
             </button>
-            {editable && (
-              <div className="CloudDrawings__actions">
-                {!inSearch && (
-                  <select
-                    className="CloudDrawings__select"
-                    aria-label="移动到文件夹"
-                    title="移动到文件夹"
-                    disabled={busy}
-                    value={drawing.collectionId || ""}
-                    onChange={(event) =>
-                      onMove(drawing, event.target.value || null)
-                    }
-                  >
-                    <option value="">未归档</option>
-                    {folderRows.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {"  ".repeat(c.depth)}
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
+            <div className="CloudDrawings__actions">
+              <a
+                className="CloudDrawings__newtab"
+                href={drawingPath(drawing.id)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="在新标签页打开"
+              >
+                新标签页
+              </a>
+              {editable && !inSearch && (
+                <select
+                  className="CloudDrawings__select"
+                  aria-label="移动到文件夹"
+                  title="移动到文件夹"
+                  disabled={busy}
+                  value={drawing.collectionId || ""}
+                  onChange={(event) =>
+                    onMove(drawing, event.target.value || null)
+                  }
+                >
+                  <option value="">未归档</option>
+                  {folderRows.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {"  ".repeat(c.depth)}
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {editable && (
                 <FilledButton
                   variant="outlined"
                   color="muted"
@@ -522,6 +532,8 @@ export const CloudDrawingsDialog = ({
                     setRenaming({ id: drawing.id, name: drawing.name })
                   }
                 />
+              )}
+              {editable && (
                 <FilledButton
                   variant="outlined"
                   color="danger"
@@ -529,8 +541,8 @@ export const CloudDrawingsDialog = ({
                   disabled={busy}
                   onClick={() => onDelete(drawing)}
                 />
-              </div>
-            )}
+              )}
+            </div>
           </>
         )}
       </li>

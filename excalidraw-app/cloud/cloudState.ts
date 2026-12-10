@@ -26,6 +26,8 @@ import { authStateAtom } from "../auth/auth";
 import { collabAPIAtom } from "../collab/Collab";
 import { ApiError } from "../data/api";
 
+import { LocalData } from "../data/LocalData";
+
 import {
   atLeast,
   createCloudDrawing,
@@ -34,6 +36,8 @@ import {
   listWorkspaces,
   updateCloudDrawing,
 } from "./cloudApi";
+
+import { announceDrawingSaved, syncDrawingUrl } from "./drawingUrl";
 
 import type { Role } from "./cloudApi";
 
@@ -51,7 +55,8 @@ export type CloudSaveStatus = "idle" | "saving" | "saved" | "error";
 const CURRENT_DRAWING_KEY = "excalidraw-cloud-drawing";
 export const AUTOSAVE_DELAY_MS = 3000;
 
-const readCurrentDrawing = (): CurrentCloudDrawing | null => {
+/** the drawing opened last in this browser (reopened on "/") */
+export const readLastDrawing = (): CurrentCloudDrawing | null => {
   try {
     const value = JSON.parse(localStorage.getItem(CURRENT_DRAWING_KEY) || "");
     if (!value?.id) {
@@ -71,9 +76,8 @@ const readCurrentDrawing = (): CurrentCloudDrawing | null => {
 };
 
 export const cloudDialogOpenAtom = atom(false);
-export const currentCloudDrawingAtom = atom<CurrentCloudDrawing | null>(
-  readCurrentDrawing(),
-);
+/** the drawing open in this tab (its URL is /d/<id>, see drawingUrl.ts) */
+export const currentCloudDrawingAtom = atom<CurrentCloudDrawing | null>(null);
 export const cloudSaveStatusAtom = atom<CloudSaveStatus>("idle");
 /** the live session running now is the open drawing's persistent room */
 export const cloudCollabActiveAtom = atom(false);
@@ -93,13 +97,12 @@ export const autosaveState = {
 };
 
 export const setCurrentDrawing = (drawing: CurrentCloudDrawing | null) => {
-  try {
-    if (drawing) {
+  if (drawing) {
+    try {
       localStorage.setItem(CURRENT_DRAWING_KEY, JSON.stringify(drawing));
-    } else {
-      localStorage.removeItem(CURRENT_DRAWING_KEY);
-    }
-  } catch {}
+    } catch {}
+  }
+  syncDrawingUrl(drawing?.id ?? null);
   appJotaiStore.set(currentCloudDrawingAtom, drawing);
   appJotaiStore.set(cloudSaveStatusAtom, drawing ? "saved" : "idle");
   // the scene now on the canvas is what the new drawing holds
@@ -149,6 +152,7 @@ export const saveCurrentCloudDrawing = async (api: ExcalidrawImperativeAPI) => {
   appJotaiStore.set(cloudSaveStatusAtom, "saving");
   try {
     await updateCloudDrawing(current.id, { data: serializeScene(api) });
+    announceDrawingSaved(current.id);
     autosaveState.key = key;
     autosaveState.pending = false;
     if (appJotaiStore.get(currentCloudDrawingAtom)?.id === current.id) {
@@ -338,7 +342,30 @@ export const closeCloudDrawing = (api: ExcalidrawImperativeAPI) => {
   if (current) {
     // the canvas still shows the drawing: don't autosave it again as a copy
     setDetached({ id: current.id, key: sceneKey(api) });
+    // ...and it becomes the local canvas
+    LocalData.save(
+      api.getSceneElementsIncludingDeleted(),
+      api.getAppState(),
+      api.getFiles(),
+      () => {},
+    );
   }
+};
+
+export const forgetLastDrawing = () => {
+  try {
+    localStorage.removeItem(CURRENT_DRAWING_KEY);
+  } catch {}
+};
+
+/** Save a drawing you can only view as a new drawing of your own. */
+export const copyDrawingAsMine = async (api: ExcalidrawImperativeAPI) => {
+  const current = appJotaiStore.get(currentCloudDrawingAtom);
+  await saveSceneAsNewCloudDrawing(
+    api,
+    current ? `${current.name} 副本` : defaultName(api),
+  );
+  setViewMode(api, false);
 };
 
 // -----------------------------------------------------------------------------
@@ -447,6 +474,63 @@ export const startNewDrawing = async (api: ExcalidrawImperativeAPI) => {
   } finally {
     autosaveState.suspended = false;
   }
+};
+
+/**
+ * Merge other elements into the open drawing, element by element (the newer
+ * version of each wins), e.g. the drawing as another tab just saved it.
+ * Saves the result when it has changes the server copy lacks.
+ */
+export const mergeIntoOpenDrawing = async (
+  api: ExcalidrawImperativeAPI,
+  other: readonly ExcalidrawElement[],
+  opts: { otherIsSaved: boolean },
+) => {
+  const merged = reconcileElements(
+    api.getSceneElementsIncludingDeleted() as OrderedExcalidrawElement[],
+    other as RemoteExcalidrawElement[],
+    api.getAppState(),
+  );
+  autosaveState.suspended = true;
+  try {
+    api.updateScene({
+      elements: merged,
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  } finally {
+    autosaveState.suspended = false;
+  }
+  const otherSet = new Set(other);
+  const sameAsOther =
+    merged.length === other.length && merged.every((el) => otherSet.has(el));
+  if (opts.otherIsSaved && sameAsOther) {
+    // nothing newer here: what's on the canvas is what the server has
+    autosaveState.key = sceneKey(api);
+    autosaveState.pending = false;
+  } else {
+    await saveCurrentCloudDrawing(api);
+  }
+};
+
+/** Pull the open drawing from the server and merge it (see above). */
+export const refreshOpenDrawing = async (api: ExcalidrawImperativeAPI) => {
+  const current = appJotaiStore.get(currentCloudDrawingAtom);
+  if (!current) {
+    return;
+  }
+  const drawing = await getCloudDrawing(current.id);
+  if (appJotaiStore.get(currentCloudDrawingAtom)?.id !== current.id) {
+    return;
+  }
+  const scene = await loadFromBlob(
+    new Blob([drawing.data], { type: MIME_TYPES.excalidraw }),
+    null,
+    null,
+  );
+  if (scene.files) {
+    api.addFiles(Object.values(scene.files) as BinaryFileData[]);
+  }
+  await mergeIntoOpenDrawing(api, scene.elements, { otherIsSaved: true });
 };
 
 /** Apply restored content to the open drawing (see replaceSceneAsEdit). */

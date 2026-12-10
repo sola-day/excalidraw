@@ -129,6 +129,11 @@ import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
 import CollabError, { collabErrorIndicatorAtom } from "./collab/CollabError";
 import { useHandleAppTheme } from "./useHandleAppTheme";
 import {
+  drawingIdFromPath,
+  getInitialDrawingId,
+  isDrawingTab,
+} from "./cloud/drawingUrl";
+import {
   isSharedView,
   parseSharedLink,
   sharedViewAtom,
@@ -264,6 +269,12 @@ const initializeScene = async (opts: {
     }),
     appState: restoreAppState(localDataState?.appState, null),
   };
+  getInitialDrawingId();
+  if (drawingIdFromPath()) {
+    // a cloud drawing's tab: the drawing loads from the server, not the
+    // local canvas (see cloud/drawingUrl.ts)
+    scene.elements = [];
+  }
 
   let roomLinkData = getCollaborationLinkData(window.location.href);
   const isExternalScene = !!(id || jsonBackendMatch || roomLinkData);
@@ -624,6 +635,11 @@ const ExcalidrawWrapper = () => {
         window.location.reload();
         return;
       }
+      // a link pasted into a cloud drawing's tab: open it as a fresh tab of "/"
+      if (drawingIdFromPath()) {
+        window.location.href = `/${window.location.hash}`;
+        return;
+      }
       const libraryUrlTokens = parseLibraryTokensFromUrl();
       if (!libraryUrlTokens) {
         if (
@@ -656,6 +672,7 @@ const ExcalidrawWrapper = () => {
       if (
         !document.hidden &&
         !isSharedView() &&
+        !isDrawingTab() &&
         ((collabAPI && !collabAPI.isCollaborating()) || isCollabDisabled)
       ) {
         // don't sync if local state is newer or identical to browser state

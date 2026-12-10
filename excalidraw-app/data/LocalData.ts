@@ -119,7 +119,7 @@ const isQuotaExceededError = (error: any) => {
   );
 };
 
-type SavingLockTypes = "collaboration" | "sharedView";
+type SavingLockTypes = "collaboration" | "sharedView" | "cloudDrawing";
 
 export class LocalData {
   private static _save = debounce(
@@ -165,6 +165,10 @@ export class LocalData {
 
   static resumeSave = (lockType: SavingLockTypes) => {
     this.locker.unlock(lockType);
+  };
+
+  static isSaveLocked = (lockType: SavingLockTypes) => {
+    return this.locker.isLocked(lockType);
   };
 
   static isSavePaused = () => {
