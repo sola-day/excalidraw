@@ -34,6 +34,8 @@ export const AppMainMenu: React.FC<{
   refresh: () => void;
   onPresent: () => void;
   excalidrawAPI: ExcalidrawImperativeAPI | null;
+  /** viewing a read-only share link: only view and export items */
+  sharedView?: boolean;
 }> = React.memo((props) => {
   const authState = useAtomValue(authStateAtom);
   const currentDrawing = useAtomValue(currentCloudDrawingAtom);
@@ -74,6 +76,25 @@ export const AppMainMenu: React.FC<{
       window.alert(error?.message || "新建画布失败，请稍后再试");
     }
   };
+
+  if (props.sharedView) {
+    return (
+      <MainMenu>
+        <MainMenu.DefaultItems.Export />
+        <MainMenu.DefaultItems.SaveAsImage />
+        <MainMenu.DefaultItems.SearchMenu />
+        <MainMenu.DefaultItems.Help />
+        <MainMenu.Separator />
+        <MainMenu.DefaultItems.ToggleTheme
+          allowSystemTheme
+          theme={props.theme}
+        />
+        <MainMenu.ItemCustom>
+          <LanguageList style={{ width: "100%" }} />
+        </MainMenu.ItemCustom>
+      </MainMenu>
+    );
+  }
 
   return (
     <MainMenu>

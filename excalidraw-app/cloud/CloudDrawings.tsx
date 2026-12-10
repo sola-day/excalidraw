@@ -9,6 +9,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { appJotaiStore, useAtom, useAtomValue } from "../app-jotai";
 import { authStateAtom } from "../auth/auth";
 import { collabAPIAtom } from "../collab/Collab";
+import { sharedViewAtom } from "../share/sharedView";
 
 import { atLeast } from "./cloudApi";
 import { CloudDrawingsDialog } from "./CloudDrawingsDialog";
@@ -67,16 +68,21 @@ export const CloudDrawings = ({
     }
   }, [isCollaborating, cloudCollabActive, setCloudCollabActive]);
 
+  // a read-only share link is on the canvas: the open drawing isn't, so
+  // nothing is saved until the visitor copies the snapshot (see sharedView)
+  const sharedView = useAtomValue(sharedViewAtom);
+
   const canAutosave =
+    !sharedView &&
     authState.status === "signedIn" &&
     !!current &&
     atLeast(current.role, "editor") &&
     (!isCollaborating || cloudCollabActive);
 
-  // a scene from a share/collab link is not the open drawing
+  // a scene from a collab link is not the open drawing
   useEffect(() => {
     const detachOnLink = () => {
-      if (/^#(json|room)=/.test(window.location.hash)) {
+      if (/^#room=/.test(window.location.hash)) {
         if (appJotaiStore.get(currentCloudDrawingAtom)) {
           closeCloudDrawing(excalidrawAPI);
         }
@@ -158,7 +164,10 @@ export const CloudDrawings = ({
   // collab link, or a drawing closed earlier, is only saved once it's edited;
   // the closed drawing is reopened instead when its content is unchanged.
   const canAutoCreate =
-    authState.status === "signedIn" && !current && !isCollaborating;
+    !sharedView &&
+    authState.status === "signedIn" &&
+    !current &&
+    !isCollaborating;
   useEffect(() => {
     if (!canAutoCreate || !resumed.current) {
       return;

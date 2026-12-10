@@ -128,6 +128,12 @@ import { isBrowserStorageStateNewer } from "./data/tabSync";
 import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
 import CollabError, { collabErrorIndicatorAtom } from "./collab/CollabError";
 import { useHandleAppTheme } from "./useHandleAppTheme";
+import {
+  isSharedView,
+  parseSharedLink,
+  sharedViewAtom,
+} from "./share/sharedView";
+import { SharedViewBanner } from "./share/SharedViewBanner";
 import { getPreferredLanguage } from "./app-language/language-detector";
 import { useAppLangCode } from "./app-language/language-state";
 import DebugCanvas, {
@@ -212,7 +218,8 @@ if (window.self !== window.top) {
   }
 }
 
-const shareableLinkConfirmDialog = {
+// built when shown: translations aren't loaded yet when this module runs
+const shareableLinkConfirmDialog = () => ({
   title: t("overwriteConfirm.modal.shareableLink.title"),
   description: (
     <Trans
@@ -222,8 +229,8 @@ const shareableLinkConfirmDialog = {
     />
   ),
   actionLabel: t("overwriteConfirm.modal.shareableLink.button"),
-  color: "danger",
-} as const;
+  color: "danger" as const,
+});
 
 const initializeScene = async (opts: {
   collabAPI: CollabAPI | null;
@@ -266,8 +273,11 @@ const initializeScene = async (opts: {
       !scene.elements.length ||
       // don't prompt for collab scenes because we don't override local storage
       roomLinkData ||
+      // nor for read-only share links: they open in view mode and leave the
+      // local canvas alone until the visitor copies them (see sharedView)
+      jsonBackendMatch ||
       // otherwise, prompt whether user wants to override current scene
-      (await openConfirmModal(shareableLinkConfirmDialog))
+      (await openConfirmModal(shareableLinkConfirmDialog()))
     ) {
       if (jsonBackendMatch) {
         const imported = await importFromBackend(
@@ -292,7 +302,8 @@ const initializeScene = async (opts: {
         };
       }
       scene.scrollToContent = true;
-      if (!roomLinkData) {
+      // a share link keeps its URL: reloading shows the same snapshot
+      if (!roomLinkData && !jsonBackendMatch) {
         window.history.replaceState({}, APP_NAME, window.location.origin);
       }
     } else {
@@ -321,7 +332,7 @@ const initializeScene = async (opts: {
       const data = await loadFromBlob(await request.blob(), null, null);
       if (
         !scene.elements.length ||
-        (await openConfirmModal(shareableLinkConfirmDialog))
+        (await openConfirmModal(shareableLinkConfirmDialog()))
       ) {
         return { scene: data, isExternalScene };
       }
@@ -404,6 +415,7 @@ const ExcalidrawWrapper = () => {
   const isCollabDisabled = isRunningInIframe();
 
   const authState = useAtomValue(authStateAtom);
+  const sharedView = useAtomValue(sharedViewAtom);
   const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
   const setVersionHistoryOpen = useSetAtom(versionHistoryOpenAtom);
   const currentCloudDrawing = useAtomValue(currentCloudDrawingAtom);
@@ -607,6 +619,11 @@ const ExcalidrawWrapper = () => {
 
     const onHashChange = async (event: HashChangeEvent) => {
       event.preventDefault();
+      // entering or leaving a share link's view mode: start from a clean load
+      if (isSharedView() || parseSharedLink(window.location.hash)) {
+        window.location.reload();
+        return;
+      }
       const libraryUrlTokens = parseLibraryTokensFromUrl();
       if (!libraryUrlTokens) {
         if (
@@ -638,6 +655,7 @@ const ExcalidrawWrapper = () => {
       }
       if (
         !document.hidden &&
+        !isSharedView() &&
         ((collabAPI && !collabAPI.isCollaborating()) || isCollabDisabled)
       ) {
         // don't sync if local state is newer or identical to browser state
@@ -969,6 +987,7 @@ const ExcalidrawWrapper = () => {
         onExport={onExport}
         initialData={initialStatePromiseRef.current.promise}
         isCollaborating={isCollaborating}
+        viewModeEnabled={sharedView ? true : undefined}
         onPointerUpdate={collabAPI?.onPointerUpdate}
         UIOptions={{
           canvasActions: {
@@ -996,7 +1015,7 @@ const ExcalidrawWrapper = () => {
           }
         }}
       >
-        {collabAPI && isCollabAvailable && (
+        {collabAPI && isCollabAvailable && !sharedView && (
           <Region area="top-right">
             {collabError.message && (
               <Region.Item mobile="hide">
@@ -1019,7 +1038,17 @@ const ExcalidrawWrapper = () => {
             </Region.Item>
           </Region>
         )}
+        {sharedView && excalidrawAPI && (
+          <SharedViewBanner
+            excalidrawAPI={excalidrawAPI}
+            confirmDiscardLocal={() =>
+              openConfirmModal(shareableLinkConfirmDialog())
+            }
+            onError={setErrorMessage}
+          />
+        )}
         <AppMainMenu
+          sharedView={!!sharedView}
           onCollabDialogOpen={onCollabDialogOpen}
           isCollaborating={isCollaborating}
           isCollabEnabled={isCollabAvailable}
@@ -1097,7 +1126,9 @@ const ExcalidrawWrapper = () => {
         />
 
         <AppSidebar excalidrawAPI={excalidrawAPI} />
-        {excalidrawAPI && <CommentPins excalidrawAPI={excalidrawAPI} />}
+        {excalidrawAPI && !sharedView && (
+          <CommentPins excalidrawAPI={excalidrawAPI} />
+        )}
         {excalidrawAPI && <PresentationOverlay excalidrawAPI={excalidrawAPI} />}
 
         {excalidrawAPI && (
@@ -1118,7 +1149,7 @@ const ExcalidrawWrapper = () => {
             {
               label: t("labels.liveCollaboration"),
               category: DEFAULT_CATEGORIES.app,
-              predicate: isCollabAvailable,
+              predicate: isCollabAvailable && !sharedView,
               keywords: [
                 "team",
                 "multiplayer",
@@ -1161,7 +1192,7 @@ const ExcalidrawWrapper = () => {
             {
               label: t("labels.share"),
               category: DEFAULT_CATEGORIES.app,
-              predicate: isCollabAvailable,
+              predicate: isCollabAvailable && !sharedView,
               icon: share,
               keywords: [
                 "link",
