@@ -3,9 +3,10 @@
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { Dialog } from "@excalidraw/excalidraw/components/Dialog";
 import { FilledButton } from "@excalidraw/excalidraw/components/FilledButton";
-import { TextField } from "@excalidraw/excalidraw/components/TextField";
 import { KEYS } from "@excalidraw/common";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+import type { CSSProperties } from "react";
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
@@ -127,6 +128,8 @@ export const CloudDrawingsDialog = ({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [newName, setNewName] = useState(() => defaultName(excalidrawAPI));
+  const [saveAsOpen, setSaveAsOpen] = useState(false);
+  const [moreFor, setMoreFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
     null,
   );
@@ -277,6 +280,7 @@ export const CloudDrawingsDialog = ({
         workspace,
         folder === "all" || folder === "root" ? null : folder,
       );
+      setSaveAsOpen(false);
       await refresh();
     });
 
@@ -291,6 +295,7 @@ export const CloudDrawingsDialog = ({
         });
       }
       setRenaming(null);
+      setMoreFor(null);
       await refresh();
     });
 
@@ -379,16 +384,21 @@ export const CloudDrawingsDialog = ({
 
   const selectedFolder = collections.find((c) => c.id === folder) || null;
 
+  const folderPath = `${workspace?.kind === "team" ? workspace.name : "个人"}${
+    selectedFolder ? ` / ${selectedFolder.name}` : ""
+  }`;
+
   const currentPanel = current && (
     <div className="CloudDrawings__current">
-      <div>
-        当前打开：<strong>{current.name}</strong>
-        {workspaceName(current.workspaceId) && (
-          <span className="CloudDrawings__tag">
-            {workspaceName(current.workspaceId)}
-          </span>
-        )}
+      <div className="CloudDrawings__currentInfo">
+        <span className="CloudDrawings__currentLabel">当前打开</span>
+        <strong className="CloudDrawings__currentName">{current.name}</strong>
         <span className="CloudDrawings__status">
+          {workspaceName(current.workspaceId) && (
+            <span className="CloudDrawings__tag">
+              {workspaceName(current.workspaceId)}
+            </span>
+          )}
           {!atLeast(current.role, "editor")
             ? "仅查看"
             : cloudCollabActive
@@ -400,8 +410,7 @@ export const CloudDrawingsDialog = ({
       </div>
       <div className="CloudDrawings__actions">
         {atLeast(current.role, "editor") && (
-          <FilledButton
-            variant="outlined"
+          <Btn
             label="立即保存"
             disabled={busy || (isCollaborating && !cloudCollabActive)}
             onClick={() =>
@@ -412,8 +421,7 @@ export const CloudDrawingsDialog = ({
             }
           />
         )}
-        <FilledButton
-          variant="outlined"
+        <Btn
           label="版本历史"
           disabled={busy}
           onClick={() => {
@@ -421,9 +429,7 @@ export const CloudDrawingsDialog = ({
             setHistoryOpen(true);
           }}
         />
-        <FilledButton
-          variant="outlined"
-          color="muted"
+        <Btn
           label="关闭画布"
           disabled={busy}
           onClick={() => closeCloudDrawing(excalidrawAPI)}
@@ -432,23 +438,62 @@ export const CloudDrawingsDialog = ({
     </div>
   );
 
+  const saveAsForm = saveAsOpen ? (
+    <div className="CloudDrawings__saveAs">
+      <div className="CloudDrawings__saveAsHint">
+        将当前画布另存为新画布，保存到 {folderPath}
+      </div>
+      <div className="CloudDrawings__row CloudDrawings__saveAsRow">
+        <input
+          className="CloudDrawings__input"
+          placeholder="名称"
+          aria-label="新画布名称"
+          value={newName}
+          autoFocus
+          onChange={(event) => setNewName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === KEYS.ENTER && !busy) {
+              onSaveAsNew();
+            } else if (event.key === KEYS.ESCAPE) {
+              event.stopPropagation();
+              setSaveAsOpen(false);
+            }
+          }}
+        />
+        <Btn
+          variant="primary"
+          label="保存到云端"
+          disabled={busy || !newName.trim()}
+          onClick={onSaveAsNew}
+        />
+        <Btn label="取消" onClick={() => setSaveAsOpen(false)} />
+      </div>
+    </div>
+  ) : null;
+
   const renderDrawing = (drawing: CloudDrawingMeta, inSearch: boolean) => {
     const ws = workspaces?.find((w) => w.id === drawing.workspaceId);
     const editable = atLeast(ws?.role, "editor");
+    const expanded = moreFor === drawing.id;
     return (
       <li
         key={drawing.id}
         className={
           drawing.id === current?.id
-            ? "CloudDrawings__item CloudDrawings__item--current"
-            : "CloudDrawings__item"
+            ? "CloudDrawings__drawing CloudDrawings__drawing--current"
+            : "CloudDrawings__drawing"
         }
       >
         {renaming?.id === drawing.id ? (
-          <>
-            <TextField
+          <div className="CloudDrawings__row">
+            <input
+              className="CloudDrawings__input"
+              aria-label="画布名称"
               value={renaming.name}
-              onChange={(name) => setRenaming({ id: drawing.id, name })}
+              autoFocus
+              onChange={(event) =>
+                setRenaming({ id: drawing.id, name: event.target.value })
+              }
               onKeyDown={(event) => {
                 if (event.key === KEYS.ENTER && renaming.name.trim()) {
                   onRename(drawing.id, renaming.name);
@@ -458,91 +503,99 @@ export const CloudDrawingsDialog = ({
                 }
               }}
             />
-            <div className="CloudDrawings__actions">
-              <FilledButton
-                label="重命名"
-                disabled={busy || !renaming.name.trim()}
-                onClick={() => onRename(drawing.id, renaming.name)}
-              />
-              <FilledButton
-                variant="outlined"
-                color="muted"
-                label="取消"
-                onClick={() => setRenaming(null)}
-              />
-            </div>
-          </>
+            <Btn
+              variant="primary"
+              label="确定"
+              disabled={busy || !renaming.name.trim()}
+              onClick={() => onRename(drawing.id, renaming.name)}
+            />
+            <Btn label="取消" onClick={() => setRenaming(null)} />
+          </div>
         ) : (
           <>
-            <button
-              type="button"
-              className="CloudDrawings__open"
-              disabled={busy}
-              onClick={() => onOpen(drawing)}
-              title="打开"
-            >
-              <span className="CloudDrawings__name">{drawing.name}</span>
-              <span className="CloudDrawings__date">
-                {inSearch && ws && (
-                  <span className="CloudDrawings__tag">
-                    {workspaceName(ws.id)}
-                  </span>
-                )}
-                {formatDate(drawing.updatedAt)}
-                {drawing.updatedByName && ` · ${drawing.updatedByName}`}
-              </span>
-            </button>
-            <div className="CloudDrawings__actions">
+            <div className="CloudDrawings__itemMain">
+              <button
+                type="button"
+                className="CloudDrawings__open"
+                disabled={busy}
+                onClick={() => onOpen(drawing)}
+                title="打开"
+              >
+                <span className="CloudDrawings__name">{drawing.name}</span>
+                <span className="CloudDrawings__date">
+                  {inSearch && ws && (
+                    <span className="CloudDrawings__tag">
+                      {workspaceName(ws.id)}
+                    </span>
+                  )}
+                  {formatDate(drawing.updatedAt)}
+                  {drawing.updatedByName && ` · ${drawing.updatedByName}`}
+                </span>
+              </button>
               <a
-                className="CloudDrawings__newtab"
+                className="CloudDrawings__icon CloudDrawings__newtab"
                 href={drawingPath(drawing.id)}
                 target="_blank"
                 rel="noopener noreferrer"
                 title="在新标签页打开"
+                aria-label="在新标签页打开"
               >
-                新标签页
+                ↗
               </a>
-              {editable && !inSearch && (
-                <select
-                  className="CloudDrawings__select"
-                  aria-label="移动到文件夹"
-                  title="移动到文件夹"
-                  disabled={busy}
-                  value={drawing.collectionId || ""}
-                  onChange={(event) =>
-                    onMove(drawing, event.target.value || null)
-                  }
-                >
-                  <option value="">未归档</option>
-                  {folderRows.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {"  ".repeat(c.depth)}
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              )}
               {editable && (
-                <FilledButton
-                  variant="outlined"
-                  color="muted"
+                <button
+                  type="button"
+                  className={`CloudDrawings__icon${
+                    expanded ? " is-active" : ""
+                  }`}
+                  title="更多操作"
+                  aria-label="更多操作"
+                  aria-expanded={expanded}
+                  onClick={() => setMoreFor(expanded ? null : drawing.id)}
+                >
+                  ⋯
+                </button>
+              )}
+            </div>
+            {editable && expanded && (
+              <div className="CloudDrawings__more">
+                {!inSearch && (
+                  <label className="CloudDrawings__moveTo">
+                    移动到
+                    <select
+                      className="CloudDrawings__select"
+                      aria-label="移动到文件夹"
+                      disabled={busy}
+                      value={drawing.collectionId || ""}
+                      onChange={(event) =>
+                        onMove(drawing, event.target.value || null)
+                      }
+                    >
+                      <option value="">未归档</option>
+                      {folderRows.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {"  ".repeat(c.depth)}
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <Btn
                   label="重命名"
                   disabled={busy}
                   onClick={() =>
                     setRenaming({ id: drawing.id, name: drawing.name })
                   }
                 />
-              )}
-              {editable && (
-                <FilledButton
-                  variant="outlined"
-                  color="danger"
+                <Btn
+                  variant="danger"
                   label="删除"
                   disabled={busy}
                   onClick={() => onDelete(drawing)}
                 />
-              )}
-            </div>
+              </div>
+            )}
           </>
         )}
       </li>
@@ -553,41 +606,43 @@ export const CloudDrawingsDialog = ({
     <Dialog onCloseRequest={onClose} title="我的画布" size="wide">
       <div className="CloudDrawings">
         <div className="CloudDrawings__toolbar">
-          <select
-            className="CloudDrawings__select CloudDrawings__workspace"
-            aria-label="空间"
-            value={workspace?.id || ""}
-            onChange={(event) => selectWorkspace(event.target.value)}
-          >
-            {workspaces?.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.kind === "personal" ? "个人" : `${w.name}（团队）`}
-              </option>
-            ))}
-          </select>
-          <FilledButton
-            variant="outlined"
-            label="新建团队"
-            disabled={busy}
-            onClick={onNewTeam}
-          />
-          {workspace?.kind === "team" && (
-            <FilledButton
-              variant="outlined"
-              label={view === "team" ? "返回画布列表" : "团队设置"}
-              onClick={() =>
-                setView((v) => (v === "team" ? "drawings" : "team"))
-              }
-            />
-          )}
-          <div className="CloudDrawings__search">
-            <TextField
-              type="search"
-              placeholder="搜索全部画布"
-              value={query}
-              onChange={setQuery}
+          <div className="CloudDrawings__row CloudDrawings__wsRow">
+            <select
+              className="CloudDrawings__select CloudDrawings__workspace"
+              aria-label="空间"
+              value={workspace?.id || ""}
+              onChange={(event) => selectWorkspace(event.target.value)}
+            >
+              {workspaces?.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.kind === "personal" ? "个人" : `${w.name}（团队）`}
+                </option>
+              ))}
+            </select>
+            {workspace?.kind === "team" && (
+              <Btn
+                label={view === "team" ? "返回画布列表" : "团队设置"}
+                onClick={() =>
+                  setView((v) => (v === "team" ? "drawings" : "team"))
+                }
+              />
+            )}
+            <Btn
+              label="+ 团队"
+              ariaLabel="新建团队"
+              title="新建团队"
+              disabled={busy}
+              onClick={onNewTeam}
             />
           </div>
+          <input
+            type="search"
+            className="CloudDrawings__input CloudDrawings__search"
+            placeholder="搜索全部画布"
+            aria-label="搜索全部画布"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
         </div>
 
         {error && <div className="CloudDrawings__error">{error}</div>}
@@ -610,7 +665,7 @@ export const CloudDrawingsDialog = ({
             ) : results.length === 0 ? (
               <div className="CloudDrawings__empty">没有匹配的画布。</div>
             ) : (
-              <ul className="CloudDrawings__list">
+              <ul className="CloudDrawings__list CloudDrawings__drawings">
                 {results.map((d) => renderDrawing(d, true))}
               </ul>
             )}
@@ -618,124 +673,137 @@ export const CloudDrawingsDialog = ({
         ) : (
           <>
             {currentPanel}
-            {canEdit && (
-              <div className="CloudDrawings__new">
-                <TextField
-                  label={`将当前画布另存为新画布，保存到 ${
-                    workspace?.kind === "team" ? workspace.name : "个人"
-                  }${selectedFolder ? ` / ${selectedFolder.name}` : ""}`}
-                  placeholder="名称"
-                  value={newName}
-                  onChange={setNewName}
-                  onKeyDown={(event) => {
-                    if (event.key === KEYS.ENTER && !busy) {
-                      onSaveAsNew();
-                    }
-                  }}
-                />
-                <FilledButton
-                  label="保存到云端"
-                  disabled={busy}
-                  onClick={onSaveAsNew}
-                />
-              </div>
-            )}
             <div className="CloudDrawings__columns">
               <nav className="CloudDrawings__folders" aria-label="文件夹">
-                <button
-                  type="button"
-                  className={folder === "all" ? "is-selected" : ""}
-                  onClick={() => setFolder("all")}
-                >
-                  全部画布
-                </button>
-                <button
-                  type="button"
-                  className={folder === "root" ? "is-selected" : ""}
-                  onClick={() => setFolder("root")}
-                >
-                  未归档
-                </button>
-                {folderRows.map((c) => (
+                <div className="CloudDrawings__chips">
                   <button
                     type="button"
-                    key={c.id}
-                    className={folder === c.id ? "is-selected" : ""}
-                    style={{ paddingLeft: `${0.5 + c.depth}rem` }}
-                    onClick={() => setFolder(c.id)}
-                    title={c.name}
+                    className={folder === "all" ? "is-selected" : ""}
+                    onClick={() => setFolder("all")}
                   >
-                    {c.name}
-                    <span className="CloudDrawings__count">
-                      {c.drawingCount}
-                    </span>
+                    全部画布
                   </button>
-                ))}
-                {canEdit && (
-                  <div className="CloudDrawings__folderActions">
-                    <FilledButton
-                      variant="outlined"
-                      label="新建文件夹"
+                  <button
+                    type="button"
+                    className={folder === "root" ? "is-selected" : ""}
+                    onClick={() => setFolder("root")}
+                  >
+                    未归档
+                  </button>
+                  {folderRows.map((c) => (
+                    <button
+                      type="button"
+                      key={c.id}
+                      className={folder === c.id ? "is-selected" : ""}
+                      style={{ "--depth": c.depth } as CSSProperties}
+                      onClick={() => setFolder(c.id)}
+                      title={c.name}
+                    >
+                      <span className="CloudDrawings__chipName">{c.name}</span>
+                      <span className="CloudDrawings__count">
+                        {c.drawingCount}
+                      </span>
+                    </button>
+                  ))}
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="CloudDrawings__addFolder"
+                      aria-label="新建文件夹"
+                      title="新建文件夹"
                       disabled={busy}
                       onClick={onNewFolder}
-                    />
-                    {selectedFolder && (
-                      <>
-                        <FilledButton
-                          variant="outlined"
-                          color="muted"
-                          label="重命名"
-                          disabled={busy}
-                          onClick={() => onRenameFolder(selectedFolder)}
-                        />
-                        <select
-                          className="CloudDrawings__select"
-                          aria-label="将文件夹移动到"
-                          title="将文件夹移动到"
-                          disabled={busy}
-                          value={selectedFolder.parentId || ""}
-                          onChange={(event) =>
-                            onMoveFolder(
-                              selectedFolder,
-                              event.target.value || null,
-                            )
-                          }
-                        >
-                          <option value="">顶层</option>
-                          {folderRows
-                            .filter(
-                              (c) =>
-                                !descendantsOf(
-                                  collections,
-                                  selectedFolder.id,
-                                ).has(c.id),
-                            )
-                            .map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {"  ".repeat(c.depth)}
-                                {c.name}
-                              </option>
-                            ))}
-                        </select>
-                        <FilledButton
-                          variant="outlined"
-                          color="danger"
-                          label="删除文件夹"
-                          disabled={busy}
-                          onClick={() => onDeleteFolder(selectedFolder)}
-                        />
-                      </>
-                    )}
+                    >
+                      + 文件夹
+                    </button>
+                  )}
+                </div>
+                {canEdit && selectedFolder && (
+                  <div className="CloudDrawings__folderActions">
+                    <span className="CloudDrawings__folderTitle">
+                      文件夹“{selectedFolder.name}”
+                    </span>
+                    <div className="CloudDrawings__row">
+                      <Btn
+                        label="重命名"
+                        disabled={busy}
+                        onClick={() => onRenameFolder(selectedFolder)}
+                      />
+                      <select
+                        className="CloudDrawings__select"
+                        aria-label="将文件夹移动到"
+                        title="将文件夹移动到"
+                        disabled={busy}
+                        value={selectedFolder.parentId || ""}
+                        onChange={(event) =>
+                          onMoveFolder(
+                            selectedFolder,
+                            event.target.value || null,
+                          )
+                        }
+                      >
+                        <option value="">移到顶层</option>
+                        {folderRows
+                          .filter(
+                            (c) =>
+                              !descendantsOf(
+                                collections,
+                                selectedFolder.id,
+                              ).has(c.id),
+                          )
+                          .map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {"  ".repeat(c.depth)}移到 {c.name}
+                            </option>
+                          ))}
+                      </select>
+                      <Btn
+                        variant="danger"
+                        label="删除"
+                        ariaLabel="删除文件夹"
+                        disabled={busy}
+                        onClick={() => onDeleteFolder(selectedFolder)}
+                      />
+                    </div>
                   </div>
                 )}
               </nav>
               <div className="CloudDrawings__main">
+                {canEdit && (
+                  <div className="CloudDrawings__listHeader">
+                    <span className="CloudDrawings__listTitle">
+                      {folder === "all"
+                        ? "全部画布"
+                        : folder === "root"
+                        ? "未归档"
+                        : selectedFolder?.name}
+                      {drawings && (
+                        <span className="CloudDrawings__count">
+                          {" "}
+                          {drawings.length}
+                        </span>
+                      )}
+                    </span>
+                    {!saveAsOpen && (
+                      <Btn
+                        variant="primary"
+                        label="另存为新画布"
+                        disabled={busy}
+                        onClick={() => {
+                          setNewName(defaultName(excalidrawAPI));
+                          setSaveAsOpen(true);
+                        }}
+                      />
+                    )}
+                  </div>
+                )}
+                {saveAsForm}
                 {drawings === null ? (
                   !error && <div className="CloudDrawings__empty">加载中…</div>
                 ) : drawings.length === 0 ? (
                   <div className="CloudDrawings__empty">这里还没有画布。</div>
                 ) : (
-                  <ul className="CloudDrawings__list">
+                  <ul className="CloudDrawings__list CloudDrawings__drawings">
                     {drawings.map((d) => renderDrawing(d, false))}
                   </ul>
                 )}
@@ -747,3 +815,31 @@ export const CloudDrawingsDialog = ({
     </Dialog>
   );
 };
+
+/** compact button used throughout the dialog */
+const Btn = ({
+  label,
+  onClick,
+  disabled,
+  variant = "default",
+  ariaLabel,
+  title,
+}: {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  variant?: "default" | "primary" | "danger";
+  ariaLabel?: string;
+  title?: string;
+}) => (
+  <button
+    type="button"
+    className={`CloudDrawings__btn CloudDrawings__btn--${variant}`}
+    onClick={onClick}
+    disabled={disabled}
+    aria-label={ariaLabel}
+    title={title}
+  >
+    {label}
+  </button>
+);
