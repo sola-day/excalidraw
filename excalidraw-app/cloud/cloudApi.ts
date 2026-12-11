@@ -291,3 +291,25 @@ export const updateComment = (
 
 export const deleteComment = (id: string) =>
   getJSON(`/api/comments/${enc(id)}`, send("DELETE"));
+
+// ---- API tokens (agents / MCP) ------------------------------------------------
+
+export type ApiToken = {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+
+export const listApiTokens = async () =>
+  (await getJSON<{ tokens: ApiToken[] }>("/api/tokens")).tokens;
+
+export const createApiToken = async (name: string) =>
+  getJSON<{ token: string; apiToken: ApiToken }>(
+    "/api/tokens",
+    send("POST", { name }),
+  );
+
+export const revokeApiToken = async (id: string) =>
+  getJSON<null>(`/api/tokens/${enc(id)}`, send("DELETE"));

@@ -462,6 +462,22 @@
       }
     }
 
+    &__footerLink {
+      align-self: flex-start;
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--color-gray-50);
+      font: inherit;
+      font-size: 0.8125rem;
+      cursor: pointer;
+
+      &:hover {
+        color: var(--color-primary);
+        text-decoration: underline;
+      }
+    }
+
     &__member {
       display: flex;
       align-items: center;
@@ -474,6 +490,51 @@
         border-radius: 50%;
         object-fit: cover;
       }
+    }
+  }
+
+  .ApiTokens {
+    &__info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      gap: 0.125rem;
+    }
+
+    &__created {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 0.75rem;
+      border-radius: var(--border-radius-lg);
+      background: var(--color-surface-low);
+    }
+
+    &__block {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    &__blockHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.8125rem;
+      color: var(--color-gray-50);
+    }
+
+    &__code {
+      margin: 0;
+      padding: 0.5rem 0.625rem;
+      border: 1px solid var(--color-gray-30);
+      border-radius: var(--border-radius-md);
+      background: var(--island-bg-color);
+      font-family: var(--ui-font-mono, ui-monospace, monospace);
+      font-size: 0.75rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      user-select: all;
     }
   }
 

@@ -6,8 +6,6 @@ import { FilledButton } from "@excalidraw/excalidraw/components/FilledButton";
 import { KEYS } from "@excalidraw/common";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import type { CSSProperties } from "react";
-
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { useAtom, useAtomValue, useSetAtom } from "../app-jotai";
@@ -40,7 +38,10 @@ import {
   setCurrentDrawing,
   versionHistoryOpenAtom,
 } from "./cloudState";
+import { ApiTokens } from "./ApiTokens";
 import { TeamSettings } from "./TeamSettings";
+
+import type { CSSProperties } from "react";
 
 import type { CloudDrawingMeta, Collection, Workspace } from "./cloudApi";
 import type { CloudSaveStatus } from "./cloudState";
@@ -124,7 +125,7 @@ export const CloudDrawingsDialog = ({
   const [drawings, setDrawings] = useState<CloudDrawingMeta[] | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<CloudDrawingMeta[] | null>(null);
-  const [view, setView] = useState<"drawings" | "team">("drawings");
+  const [view, setView] = useState<"drawings" | "team" | "tokens">("drawings");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [newName, setNewName] = useState(() => defaultName(excalidrawAPI));
@@ -605,49 +606,59 @@ export const CloudDrawingsDialog = ({
   return (
     <Dialog onCloseRequest={onClose} title="我的画布" size="wide">
       <div className="CloudDrawings">
-        <div className="CloudDrawings__toolbar">
-          <div className="CloudDrawings__row CloudDrawings__wsRow">
-            <select
-              className="CloudDrawings__select CloudDrawings__workspace"
-              aria-label="空间"
-              value={workspace?.id || ""}
-              onChange={(event) => selectWorkspace(event.target.value)}
-            >
-              {workspaces?.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.kind === "personal" ? "个人" : `${w.name}（团队）`}
-                </option>
-              ))}
-            </select>
-            {workspace?.kind === "team" && (
+        {view !== "tokens" && (
+          <div className="CloudDrawings__toolbar">
+            <div className="CloudDrawings__row CloudDrawings__wsRow">
+              <select
+                className="CloudDrawings__select CloudDrawings__workspace"
+                aria-label="空间"
+                value={workspace?.id || ""}
+                onChange={(event) => selectWorkspace(event.target.value)}
+              >
+                {workspaces?.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.kind === "personal" ? "个人" : `${w.name}（团队）`}
+                  </option>
+                ))}
+              </select>
+              {workspace?.kind === "team" && (
+                <Btn
+                  label={view === "team" ? "返回画布列表" : "团队设置"}
+                  onClick={() =>
+                    setView((v) => (v === "team" ? "drawings" : "team"))
+                  }
+                />
+              )}
               <Btn
-                label={view === "team" ? "返回画布列表" : "团队设置"}
-                onClick={() =>
-                  setView((v) => (v === "team" ? "drawings" : "team"))
-                }
+                label="+ 团队"
+                ariaLabel="新建团队"
+                title="新建团队"
+                disabled={busy}
+                onClick={onNewTeam}
               />
-            )}
-            <Btn
-              label="+ 团队"
-              ariaLabel="新建团队"
-              title="新建团队"
-              disabled={busy}
-              onClick={onNewTeam}
+            </div>
+            <input
+              type="search"
+              className="CloudDrawings__input CloudDrawings__search"
+              placeholder="搜索全部画布"
+              aria-label="搜索全部画布"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
             />
           </div>
-          <input
-            type="search"
-            className="CloudDrawings__input CloudDrawings__search"
-            placeholder="搜索全部画布"
-            aria-label="搜索全部画布"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
+        )}
 
         {error && <div className="CloudDrawings__error">{error}</div>}
 
-        {view === "team" && workspace?.kind === "team" ? (
+        {view === "tokens" ? (
+          <>
+            <div className="CloudDrawings__row">
+              <Btn label="← 返回画布列表" onClick={() => setView("drawings")} />
+              <span className="CloudDrawings__listTitle">API 令牌</span>
+            </div>
+            <ApiTokens />
+          </>
+        ) : view === "team" && workspace?.kind === "team" ? (
           <TeamSettings
             workspace={workspace}
             onChanged={async () => {
@@ -810,6 +821,15 @@ export const CloudDrawingsDialog = ({
               </div>
             </div>
           </>
+        )}
+        {view !== "tokens" && (
+          <button
+            type="button"
+            className="CloudDrawings__footerLink"
+            onClick={() => setView("tokens")}
+          >
+            API 令牌 · 让 Agent 通过 MCP 读写画布
+          </button>
         )}
       </div>
     </Dialog>
