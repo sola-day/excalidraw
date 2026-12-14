@@ -7,6 +7,7 @@ export {
 export { getScrollToContentState } from "../viewport";
 export {
   hasBackground,
+  hasBackgroundColor,
   hasFillStyle,
   hasRoughness,
   hasStrokeWidth,
