@@ -11,7 +11,13 @@ import { updateActiveTool } from "../appState";
 
 import { API } from "./helpers/api";
 import { Pointer } from "./helpers/ui";
-import { act, fireEvent, render } from "./test-utils";
+import {
+  act,
+  fireEvent,
+  render,
+  waitFor,
+  withExcalidrawDimensions,
+} from "./test-utils";
 import { GlobalTestState } from "./test-utils";
 
 import type { AppClassProperties, ExcalidrawImperativeAPI } from "../types";
@@ -374,35 +380,75 @@ describe("toolbar", () => {
     expect(queryTool("frame")).not.toBe(null);
   });
 
-  it("UIOptions.tools.shapesInMenu: image, frame and embed in the toolbar, shapes in the menu", async () => {
+  const primary = [
+    "hand",
+    "selection",
+    "image",
+    "text",
+    "stickynote",
+    "freedraw",
+    "frame",
+    "embeddable",
+    "eraser",
+  ];
+  const shapes = ["rectangle", "diamond", "ellipse", "arrow", "line"];
+  const visibleTools = (bar: string) =>
+    [...document.querySelectorAll(`${bar} [data-testid^='toolbar-']`)]
+      .map((el) => el.getAttribute("data-testid")!.replace("toolbar-", ""))
+      .filter((type) => type !== "lock");
+
+  const checkLayout = (bar: string, count: number) => {
+    expect(visibleTools(bar)).toEqual(primary.slice(0, count));
+    expect(queryTool("mermaid")).toBeNull();
+    const overflow = [...primary.slice(count), ...shapes];
+    for (const type of overflow) {
+      expect(queryTool(type)).toBeNull();
+    }
+    openExtraTools();
+    expect(queryTool("mermaid")).not.toBeNull();
+    for (const type of [...primary, ...shapes]) {
+      expect(
+        document.querySelectorAll(`[data-testid="toolbar-${type}"]`),
+      ).toHaveLength(1);
+    }
+  };
+
+  it("shapesInMenu preserves the exact desktop order and moves shapes into the menu", async () => {
     await render(
       <Excalidraw UIOptions={{ tools: { image: true, shapesInMenu: true } }} />,
     );
-    const toolbarTypes = [
-      ...document.querySelectorAll(".App-toolbar [data-testid^='toolbar-']"),
-    ].map((el) => el.getAttribute("data-testid")!.replace("toolbar-", ""));
-    expect(toolbarTypes).toEqual(
-      expect.arrayContaining([
-        "hand",
-        "selection",
-        "image",
-        "text",
-        "stickynote",
-        "freedraw",
-        "frame",
-        "embeddable",
-        "eraser",
-      ]),
-    );
-    expect(queryTool("rectangle")).toBe(null);
-
-    openExtraTools();
-    for (const type of ["rectangle", "diamond", "ellipse", "arrow", "line"]) {
-      expect(queryTool(type)).not.toBe(null);
-    }
+    checkLayout(".App-toolbar", primary.length);
     fireEvent.click(queryTool("ellipse")!);
     expect(window.h.state.activeTool.type).toBe("ellipse");
   });
+
+  it.each([
+    [396, 9],
+    [356, 8],
+    [316, 7],
+  ])(
+    "shapesInMenu keeps every phone tool accessible at %i px",
+    async (width, count) => {
+      await render(
+        <Excalidraw
+          UIOptions={{
+            getFormFactor: () => "phone",
+            tools: { image: true, shapesInMenu: true },
+          }}
+        />,
+      );
+      fireEvent.resize(window);
+      await waitFor(() =>
+        expect(window.h.app.editorInterface.formFactor).toBe("phone"),
+      );
+      await withExcalidrawDimensions({ width, height: 800 }, () => {
+        checkLayout(".mobile-toolbar", count);
+        const type = primary[count] ?? "rectangle";
+        fireEvent.click(queryTool(type)!);
+        expect(window.h.state.activeTool.type).toBe(type);
+      });
+    },
+  );
 
   it("badges tools with their letter shortcut", async () => {
     await render(<Excalidraw />);
