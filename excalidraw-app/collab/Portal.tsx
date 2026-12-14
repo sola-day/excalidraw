@@ -16,6 +16,9 @@ import { WS_EVENTS, FILE_UPLOAD_TIMEOUT, WS_SUBTYPES } from "../app_constants";
 import { isSyncableElement } from "../data/syncable";
 
 import type { SocketUpdateData, SocketUpdateDataSource } from "../data";
+import { applyRoomAccess, getRoomKey } from "./roomAccess";
+
+import type { RoomAccess } from "./roomAccess";
 import type { TCollabClass } from "./Collab";
 import type { Socket } from "socket.io-client";
 import type { SyncableExcalidrawElement } from "../data/syncable";
@@ -41,6 +44,11 @@ class Portal {
     this.socket.on("init-room", () => {
       if (this.socket) {
         this.socket.emit("join-room", this.roomId);
+        // event boards: a host / editor key decides what we may change
+        const key = getRoomKey();
+        if (key) {
+          this.socket.emit("room-key", this.roomId, key);
+        }
         trackEvent("share", "room joined");
       }
     });
@@ -53,6 +61,15 @@ class Portal {
     });
     this.socket.on("room-user-change", (clients: SocketId[]) => {
       this.collab.setCollaborators(clients);
+    });
+    this.socket.on("room-access", (access: RoomAccess) => {
+      if (this.roomId && this.roomKey) {
+        applyRoomAccess(
+          this.collab.excalidrawAPI,
+          { roomId: this.roomId, roomKey: this.roomKey },
+          access,
+        );
+      }
     });
 
     return socket;

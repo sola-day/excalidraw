@@ -4,6 +4,9 @@ import {
   LoadIcon,
   presentationIcon,
   PlusIcon,
+  LockedIcon,
+  UnlockedIcon,
+  historyIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import { MainMenu } from "@excalidraw/excalidraw/index";
 import React from "react";
@@ -24,6 +27,9 @@ import {
   startNewDrawing,
 } from "../cloud/CloudDrawings";
 
+import { roomBackupsDialogOpenAtom } from "../collab/RoomBackupsDialog";
+import { roomAccessAtom, setRoomLocked } from "../collab/roomAccess";
+
 import { saveDebugState } from "./DebugCanvas";
 
 export const AppMainMenu: React.FC<{
@@ -41,6 +47,30 @@ export const AppMainMenu: React.FC<{
   const currentDrawing = useAtomValue(currentCloudDrawingAtom);
   const saveStatus = useAtomValue(cloudSaveStatusAtom);
   const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
+  const roomAccess = useAtomValue(roomAccessAtom);
+  const setRoomBackupsOpen = useSetAtom(roomBackupsDialogOpenAtom);
+  const isRoomHost = props.isCollaborating && roomAccess?.role === "host";
+
+  const hostItems = isRoomHost && roomAccess && (
+    <>
+      <MainMenu.Item
+        icon={roomAccess.locked ? UnlockedIcon : LockedIcon}
+        onSelect={() => {
+          setRoomLocked(roomAccess.roomId, !roomAccess.locked).catch(
+            (error: any) =>
+              window.alert(error?.message || "操作失败，请稍后再试"),
+          );
+        }}
+        className="highlighted"
+      >
+        {roomAccess.locked ? "允许编辑（现在只有主持人能改）" : "禁止编辑"}
+      </MainMenu.Item>
+      <MainMenu.Item icon={historyIcon} onSelect={() => setRoomBackupsOpen(true)}>
+        白板备份…
+      </MainMenu.Item>
+      <MainMenu.Separator />
+    </>
+  );
 
   const myDrawingsLabel = `我的画布${
     currentDrawing ? ` · ${currentDrawing.name}` : ""
@@ -98,6 +128,7 @@ export const AppMainMenu: React.FC<{
 
   return (
     <MainMenu>
+      {hostItems}
       <MainMenu.Item icon={PlusIcon} onSelect={onNewCanvas}>
         新建画布
       </MainMenu.Item>

@@ -54,6 +54,8 @@ import type {
 import type { Mutable, ValueOf } from "@excalidraw/common/utility-types";
 
 import { appJotaiStore, atom } from "../app-jotai";
+
+import { clearRoomAccess } from "./roomAccess";
 import {
   CURSOR_SYNC_TIMEOUT,
   FILE_UPLOAD_MAX_BYTES,
@@ -420,6 +422,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
   private destroySocketClient = (opts?: { isUnload: boolean }) => {
     this.lastBroadcastedOrReceivedSceneVersion = -1;
     this.portal.close();
+    clearRoomAccess(opts?.isUnload ? null : this.excalidrawAPI);
     this.fileManager.reset();
     this.followedBy = new Set();
     if (!opts?.isUnload) {

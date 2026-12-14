@@ -21,6 +21,8 @@ import type {
   DataURL,
 } from "@excalidraw/excalidraw/types";
 
+import { roomKeyHeaders } from "../collab/roomAccess";
+
 import { ApiError, apiFetch } from "./api";
 import { getSyncableElements } from "./syncable";
 
@@ -226,10 +228,15 @@ export const saveToStorage = async (
     try {
       await apiFetch(roomScenePath(roomId), {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...roomKeyHeaders() },
         body: JSON.stringify({ ...encoded, rev: prevStoredScene?.rev ?? 0 }),
       });
     } catch (error: any) {
+      // read-only for us (guest on an event board, or editing paused): the
+      // UI is in view mode, nothing of ours to keep
+      if (error instanceof ApiError && error.status === 423) {
+        return null;
+      }
       if (
         error instanceof ApiError &&
         error.status === 409 &&

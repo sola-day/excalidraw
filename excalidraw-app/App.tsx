@@ -164,6 +164,7 @@ import {
   cloudDialogOpenAtom,
   saveSceneAsNewCloudDrawing,
 } from "./cloud/CloudDrawings";
+import { RoomBackupsDialog } from "./collab/RoomBackupsDialog";
 import {
   cloudCollabActiveAtom,
   currentCloudDrawingAtom,
@@ -1155,6 +1156,8 @@ const ExcalidrawWrapper = () => {
           <CommentPins excalidrawAPI={excalidrawAPI} />
         )}
         {excalidrawAPI && <PresentationOverlay excalidrawAPI={excalidrawAPI} />}
+
+        {excalidrawAPI && <RoomBackupsDialog excalidrawAPI={excalidrawAPI} />}
 
         {excalidrawAPI && (
           <CloudDrawings
