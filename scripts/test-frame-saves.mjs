@@ -73,19 +73,17 @@ const edit = (page, id, x) =>
     ({ id, x }) => {
       const editor = window.collab.excalidrawAPI;
       editor.updateScene({
-        elements: editor
-          .getSceneElementsIncludingDeleted()
-          .map((e) =>
-            e.id === id
-              ? {
-                  ...e,
-                  x,
-                  version: e.version + 1,
-                  versionNonce: e.versionNonce + 1,
-                  updated: Date.now(),
-                }
-              : e,
-          ),
+        elements: editor.getSceneElementsIncludingDeleted().map((e) =>
+          e.id === id
+            ? {
+                ...e,
+                x,
+                version: e.version + 1,
+                versionNonce: e.versionNonce + 1,
+                updated: Date.now(),
+              }
+            : e,
+        ),
         captureUpdate: "IMMEDIATELY",
       });
     },
@@ -100,6 +98,8 @@ const positions = (page) =>
 try {
   const [a, b] = await Promise.all([open(), open()]);
   await a.route("**/parts", (r) => r.abort());
+  await edit(a, "A", 98);
+  await a.waitForFunction(() => window.collab.frameSaves.hasDraft("A"));
   await Promise.all([edit(a, "A", 142), edit(b, "B", 611)]);
   await Promise.all([
     a.getByText("A 待重试", { exact: true }).waitFor(),

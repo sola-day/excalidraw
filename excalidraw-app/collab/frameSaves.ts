@@ -6,7 +6,7 @@ import {
   decryptData,
   encryptData,
 } from "@excalidraw/excalidraw/data/encryption";
-import { createStore, del, entries, set } from "idb-keyval";
+import { createStore, del, entries, set, promisifyRequest } from "idb-keyval";
 
 import type {
   ExcalidrawElement,
@@ -59,6 +59,7 @@ export class FrameSaves {
   private store;
   private base = 0;
   private localFailed = false;
+  private unreadable = false;
   private acknowledged = false;
   private conflicts = new Map<string, Draft>();
   private api;
@@ -88,6 +89,8 @@ export class FrameSaves {
         frameStatus,
         this.conflicts.size
           ? "有冲突，下载本地副本"
+          : this.unreadable
+          ? "有本地副本未恢复，请勿清缓存"
           : this.localFailed && this.dirty.size
           ? "本地备份失败，请勿刷新"
           : message,
@@ -100,10 +103,17 @@ export class FrameSaves {
     this.writes = this.writes
       .then(async () => {
         const encrypted = await encryptData(this.key, JSON.stringify(draft));
-        await set(draft.token, encrypted, this.store);
-        if (previous && previous.token !== draft.token) {
-          await del(previous.token, this.store);
+        if (!previous || previous.token === draft.token) {
+          await set(draft.token, encrypted, this.store);
+          return;
         }
+        // A reload must see either the old draft or its replacement, never
+        // two competing copies of the same edit.
+        await this.store("readwrite", (store) => {
+          store.put(encrypted, draft.token);
+          store.delete(previous.token);
+          return promisifyRequest(store.transaction);
+        });
       })
       .catch(() => {
         this.localFailed = true;
@@ -171,49 +181,73 @@ export class FrameSaves {
     return recovered;
   }
 
-  async restore(elements: Element[], rev: number) {
+  async restore(
+    elements: Element[],
+    rev: number,
+    parts: Record<string, { rev: number }> = {},
+  ) {
+    if (!Number.isSafeInteger(rev) || rev < 1) {
+      throw new Error("Missing scene revision");
+    }
     this.base = rev;
     const map = new Map(elements.map((e) => [e.id, e]));
     const files: BinaryFileData[] = [];
     try {
       for (const [token, block] of await entries<string, Local>(this.store)) {
-        const data = await decryptData(
-          block.iv,
-          block.encryptedBuffer,
-          this.key,
-        );
-        const draft: Draft = JSON.parse(new TextDecoder().decode(data));
-        if (this.closed) {
-          return elements;
-        }
-        const el = draft.element;
-        const remote = map.get(el.id);
-        if (
-          remote &&
-          remote.versionNonce === el.versionNonce &&
-          remote.version === el.version
-        ) {
-          await del(token, this.store);
-          continue;
-        }
-        if (this.dirty.has(el.id) || (remote && remote.version >= el.version)) {
-          this.conflicts.set(token, draft);
-          continue;
-        }
-        map.set(el.id, el);
-        this.dirty.set(el.id, draft);
-        if (draft.file) {
-          files.push(draft.file);
+        try {
+          const data = await decryptData(
+            block.iv,
+            block.encryptedBuffer,
+            this.key,
+          );
+          const draft: Draft = JSON.parse(new TextDecoder().decode(data));
+          if (this.closed) {
+            return elements;
+          }
+          if (
+            draft.token !== token ||
+            !Number.isSafeInteger(draft.rev) ||
+            draft.rev < 1 ||
+            !draft.element?.id
+          ) {
+            throw new Error("Invalid local draft");
+          }
+          const el = draft.element;
+          const remote = map.get(el.id);
+          if (
+            remote &&
+            remote.versionNonce === el.versionNonce &&
+            remote.version === el.version
+          ) {
+            await del(token, this.store);
+            continue;
+          }
+          if (
+            this.dirty.has(el.id) ||
+            (remote && remote.version >= el.version) ||
+            parts[el.id]?.rev > draft.rev
+          ) {
+            this.conflicts.set(token, draft);
+            continue;
+          }
+          map.set(el.id, el);
+          this.dirty.set(el.id, draft);
+          if (draft.file) {
+            files.push(draft.file);
+          }
+        } catch {
+          // Retain unreadable records and continue with independent drafts.
+          this.unreadable = true;
         }
       }
       if (files.length && !this.closed) {
         this.api.addFiles(files);
       }
     } catch {
-      this.localFailed = true;
+      this.unreadable = true;
     }
-    if (this.localFailed) {
-      this.status("本地副本读取失败，请勿清缓存");
+    if (this.unreadable) {
+      this.status("");
     }
     if (this.pending) {
       this.status("已恢复，待上传");
@@ -287,6 +321,13 @@ export class FrameSaves {
         },
       );
       rev = (await response.json()).rev;
+      if (
+        !Number.isSafeInteger(rev) ||
+        rev <= this.base ||
+        group.some((d) => rev <= d.rev)
+      ) {
+        return false;
+      }
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 409) {
         throw error;
@@ -299,19 +340,31 @@ export class FrameSaves {
       const latest = new Map(
         (await decodeScene(stored, this.key)).map((e) => [e.id, e]),
       );
-      if (
-        !elements.every(
-          (e) =>
-            latest.get(e.id)?.versionNonce === e.versionNonce &&
-            latest.get(e.id)?.version === e.version,
-        )
-      ) {
-        for (const d of group) {
-          if (this.dirty.get(d.element.id) === d) {
-            this.conflicts.set(d.token, d);
-            this.dirty.delete(d.element.id);
-          }
+      // A failed atomic write may contain a mixture of changes that
+      // already landed, real conflicts and unrelated edits. Retry only the last.
+      group = group.filter((d, index) => {
+        const e = elements[index];
+        const remote = latest.get(e.id);
+        if (
+          remote &&
+          remote.versionNonce === e.versionNonce &&
+          remote.version === e.version
+        ) {
+          return true;
         }
+        const changedAt =
+          stored.parts?.[e.id]?.rev ?? stored.frameBase ?? stored.rev;
+        if (changedAt > d.rev && this.dirty.get(e.id) === d) {
+          this.conflicts.set(d.token, d);
+          this.dirty.delete(e.id);
+        }
+        return false;
+      });
+      if (
+        !group.length ||
+        !Number.isSafeInteger(stored.rev) ||
+        stored.rev < this.base
+      ) {
         return false;
       }
       rev = stored.rev;
@@ -331,7 +384,7 @@ export class FrameSaves {
         this.persist(newer);
       }
     }
-    return true;
+    return group.length === elements.length;
   }
 
   flush(): Promise<boolean> {
@@ -344,7 +397,7 @@ export class FrameSaves {
       if (!this.acknowledged) {
         this.status("没有待上传的修改");
       }
-      return Promise.resolve(!this.pending);
+      return Promise.resolve(!this.pending && !this.unreadable);
     }
     this.status("保存中…");
     const names = new Map(
@@ -362,7 +415,7 @@ export class FrameSaves {
     )
       .then((results) => {
         const failed = results.filter(Boolean);
-        this.acknowledged = !this.pending;
+        this.acknowledged = !this.pending && !this.unreadable;
         this.status(
           failed.length
             ? `${failed.join("、")} 待重试`
@@ -370,7 +423,7 @@ export class FrameSaves {
             ? "待上传"
             : "已保存到云端",
         );
-        return !this.pending;
+        return this.acknowledged;
       })
       .finally(() => {
         this.running = undefined;

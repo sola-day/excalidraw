@@ -75,6 +75,8 @@ const base64ToBytes = (base64: string) => {
 
 /** a room scene as stored on the server (`iv` and `ciphertext` in base64) */
 type StoredScene = {
+  frameBase?: number;
+  parts?: Record<string, { iv: string; ciphertext: string; rev: number }>;
   sceneVersion: number;
   iv: string;
   ciphertext: string;
@@ -288,7 +290,9 @@ export const loadFromStorage = async (
   const decoded = await decodeScene(storedScene, roomKey);
   const elements = getSyncableElements(
     restoreElements(
-      frames ? await frames.restore(decoded, storedScene.rev) : decoded,
+      frames
+        ? await frames.restore(decoded, storedScene.rev, storedScene.parts)
+        : decoded,
       null,
       {
         deleteInvisibleElements: true,
