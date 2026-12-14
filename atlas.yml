@@ -16,6 +16,7 @@ build:
     VITE_APP_ENABLE_ESLINT: "${{VITE_APP_ENABLE_ESLINT}}"
     VITE_APP_DISABLE_SENTRY: "${{VITE_APP_DISABLE_SENTRY}}"
     VITE_APP_EVENT_ROOM: "${{VITE_APP_EVENT_ROOM}}"
+    VITE_APP_FRAME_SAVES: "${{VITE_APP_FRAME_SAVES}}"
 deploy:
   hostname: wildmaker.raindrop.link
   port: 80

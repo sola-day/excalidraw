@@ -172,7 +172,8 @@ import {
 } from "./cloud/cloudState";
 import { API_URL } from "./data/api";
 
-import { SaveRoomButton } from "./collab/SaveRoomButton";
+import { frameMode } from "./collab/frameSaves";
+import { FrameSaveButton, SaveRoomButton } from "./collab/SaveRoomButton";
 import { roomAccessAtom } from "./collab/roomAccess";
 
 import type { CollabAPI } from "./collab/Collab";
@@ -1049,10 +1050,17 @@ const ExcalidrawWrapper = () => {
           <Region area="top-right">
             {isCollaborating && roomAccess?.canEdit && (
               <Region.Item>
-                <SaveRoomButton
-                  key={roomAccess.roomId}
-                  save={collabAPI.saveNow}
-                />
+                {frameMode(roomAccess.roomId) ? (
+                  <FrameSaveButton
+                    save={collabAPI.saveNow}
+                    download={collabAPI.downloadDraft}
+                  />
+                ) : (
+                  <SaveRoomButton
+                    key={roomAccess.roomId}
+                    save={collabAPI.saveNow}
+                  />
+                )}
               </Region.Item>
             )}
             {collabError.message && (

@@ -158,6 +158,9 @@
 }
 
 .excalidraw .save-room-button {
+  max-width: min(15rem, 36vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: var(--color-surface-primary-container);
   color: var(--color-on-primary-container);
   border: none;

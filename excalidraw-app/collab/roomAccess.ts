@@ -4,7 +4,7 @@
 //   guest  — view only in protected rooms (the event board)
 // The key comes from a `?key=` link once and is remembered in this browser.
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
-import { decryptData } from "@excalidraw/excalidraw/data/encryption";
+
 import { randomInteger } from "@excalidraw/common";
 
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -12,6 +12,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, atom } from "../app-jotai";
+import { decodeScene } from "../data/sceneParts";
 import { apiFetch } from "../data/api";
 
 const ROOM_KEY_STORAGE = "excalidraw-room-key";
@@ -183,9 +184,6 @@ export const listRoomBackups = async (
   return res.json();
 };
 
-const base64ToBytes = (base64: string) =>
-  Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-
 /**
  * host: put the board back to a backup. Every element gets a version above
  * what anyone has, so the restore wins when collaborators' scenes reconcile
@@ -196,18 +194,13 @@ export const restoreRoomBackup = async (
   room: { roomId: string; roomKey: string },
   backupId: number,
 ) => {
-  const res = await apiFetch(roomPath(room.roomId, `backups/${backupId}`), {
-    headers: keyHeaders(),
-  });
-  const { iv, ciphertext } = await res.json();
-  const decrypted = await decryptData(
-    base64ToBytes(iv),
-    base64ToBytes(ciphertext),
-    room.roomKey,
+  const res = await apiFetch(
+    roomPath(room.roomId, `backups/${backupId}?parts=1`),
+    {
+      headers: keyHeaders(),
+    },
   );
-  const backup: ExcalidrawElement[] = JSON.parse(
-    new TextDecoder().decode(new Uint8Array(decrypted)),
-  );
+  const backup = await decodeScene(await res.json(), room.roomKey);
 
   const current = new Map(
     api.getSceneElementsIncludingDeleted().map((el) => [el.id, el]),

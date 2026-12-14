@@ -1,0 +1,127 @@
+// Run with an isolated dev API and Vite instance (see FRAME_SAVES.md).
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+const api = "http://127.0.0.1:39721/api/rooms/aaaaaaaaaaaaaaaaaaaa";
+const origin = "http://localhost:5179/";
+const key = await crypto.subtle.importKey(
+  "raw",
+  new Uint8Array(16),
+  "AES-GCM",
+  false,
+  ["encrypt"],
+);
+const iv = crypto.getRandomValues(new Uint8Array(12));
+const scene = ["A", "B"].map((name, i) => ({
+  type: "frame",
+  name,
+  id: name,
+  x: 400 * i,
+  y: 0,
+  width: 360,
+  height: 400,
+  version: 1,
+  versionNonce: 10 + i,
+  index: "a" + i,
+  updated: Date.now(),
+  isDeleted: false,
+}));
+const ciphertext = Buffer.from(
+  await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    Buffer.from(JSON.stringify(scene)),
+  ),
+).toString("base64");
+const seed = await fetch(api + "/scene", {
+  method: "PUT",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    sceneVersion: 2,
+    iv: Buffer.from(iv).toString("base64"),
+    ciphertext,
+    rev: 0,
+  }),
+});
+assert.equal(seed.status, 200, "Start with an empty throwaway database");
+
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+});
+const puts = [];
+const open = async () => {
+  const page = await browser.newPage({ serviceWorkers: "block" });
+  page.on("request", (request) => {
+    if (request.method() === "PUT") {
+      puts.push(request);
+    }
+  });
+  await page.goto(origin, { waitUntil: "domcontentloaded", timeout: 90000 });
+  await ready(page);
+  return page;
+};
+const ready = async (page) => {
+  await page.waitForFunction(
+    () =>
+      window.collab?.portal.socketInitialized &&
+      window.collab.excalidrawAPI.getSceneElements().length === 2,
+  );
+  await page.locator(".save-room-button").waitFor();
+};
+const edit = (page, id, x) =>
+  page.evaluate(
+    ({ id, x }) => {
+      const editor = window.collab.excalidrawAPI;
+      editor.updateScene({
+        elements: editor
+          .getSceneElementsIncludingDeleted()
+          .map((e) =>
+            e.id === id
+              ? {
+                  ...e,
+                  x,
+                  version: e.version + 1,
+                  versionNonce: e.versionNonce + 1,
+                  updated: Date.now(),
+                }
+              : e,
+          ),
+        captureUpdate: "IMMEDIATELY",
+      });
+    },
+    { id, x },
+  );
+const positions = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      window.collab.excalidrawAPI.getSceneElements().map((e) => [e.id, e.x]),
+    ),
+  );
+try {
+  const [a, b] = await Promise.all([open(), open()]);
+  await a.route("**/parts", (r) => r.abort());
+  await Promise.all([edit(a, "A", 142), edit(b, "B", 611)]);
+  await Promise.all([
+    a.getByText("A 待重试", { exact: true }).waitFor(),
+    b.getByText("已保存到云端", { exact: true }).waitFor(),
+  ]);
+  const stored = await (await fetch(api + "/scene?parts=1")).json();
+  assert.deepEqual(Object.keys(stored.parts), ["B"]);
+  a.on("dialog", (d) => d.accept());
+  await a.reload({ timeout: 90000, waitUntil: "domcontentloaded" });
+  await ready(a);
+  assert.deepEqual(await positions(a), { A: 142, B: 611 });
+  await a.unroute("**/parts");
+  await a.locator(".save-room-button").click();
+  await a.getByText("已保存到云端", { exact: true }).waitFor();
+  assert.deepEqual(await positions(await open()), { A: 142, B: 611 });
+  for (const req of puts) {
+    assert.equal(req.url(), api + "/parts");
+    assert.equal(Object.keys(req.postDataJSON().parts).length, 1);
+  }
+  console.log(
+    "Frame saves, isolated failure, recovery and fresh browser passed",
+  );
+} finally {
+  await browser.close();
+}

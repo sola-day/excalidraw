@@ -117,11 +117,13 @@ class Portal {
     }
   }
 
-  uploadFiles = async () => {
+  uploadFiles = async (ids?: Set<string>) => {
     const socket = this.socket;
     try {
       await this.collab.fileManager.saveFiles({
-        elements: this.collab.excalidrawAPI.getSceneElementsIncludingDeleted(),
+        elements: this.collab.excalidrawAPI
+          .getSceneElementsIncludingDeleted()
+          .filter((e) => !ids || ids.has(e.id)),
         files: this.collab.excalidrawAPI.getFiles(),
       });
       if (socket !== this.socket) {
@@ -141,7 +143,10 @@ class Portal {
     const newElements = this.collab.excalidrawAPI
       .getSceneElementsIncludingDeleted()
       .map((element) => {
-        if (this.collab.fileManager.shouldUpdateImageElementStatus(element)) {
+        if (
+          (!ids || ids.has(element.id)) &&
+          this.collab.fileManager.shouldUpdateImageElementStatus(element)
+        ) {
           isChanged = true;
           // this will signal collaborators to pull image data from server
           // (using mutation instead of newElementWith otherwise it'd break
@@ -199,7 +204,9 @@ class Portal {
       );
     }
 
-    this.queueFileUpload();
+    if (!this.collab.frameSaves) {
+      this.queueFileUpload();
+    }
 
     await this._broadcastSocketData(data as SocketUpdateData);
   };
