@@ -27,6 +27,7 @@ import {
   canHaveArrowheads,
   getSelectedElements,
   hasBackground,
+  hasBackgroundColor,
   hasFillStyle,
   hasFreedrawMode,
   hasRoughness,
@@ -71,7 +72,7 @@ export const canChangeBackgroundColor = (
     // a note's label (the target while editing it) has no fill, but a
     // background pick on it colors the note — so the picker stays available
     targetElements.some((element) =>
-      hasBackground(
+      hasBackgroundColor(
         getColorTargetElement(element, "backgroundColor", elementsMap).type,
       ),
     )

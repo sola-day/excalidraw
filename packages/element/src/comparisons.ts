@@ -12,6 +12,14 @@ export const hasBackground = (type: ElementOrToolType) =>
   // tool-only type; makes the `G` background shortcut work for bucket fill
   type === "bucketfill";
 
+/**
+ * Whether the background color picker applies: shapes with a fill, and frames
+ * (painted as a flat backdrop under everything, see the renderers). Frames
+ * aren't `hasBackground` — that also drives hit testing, binding and fills.
+ */
+export const hasBackgroundColor = (type: ElementOrToolType) =>
+  hasBackground(type) || type === "frame";
+
 export const hasFillStyle = (type: ElementOrToolType) =>
   hasBackground(type) && type !== "stickynote";
 

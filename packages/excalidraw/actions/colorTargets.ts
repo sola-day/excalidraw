@@ -12,6 +12,7 @@ import {
 import {
   getColorTargetElement,
   hasBackground,
+  hasBackgroundColor,
   hasStrokeColor,
   isStickyNoteBoundText,
   isStickyNoteElement,
@@ -109,7 +110,7 @@ export const resolveColorTarget = (
   const supports = (element: ExcalidrawElement) =>
     property === "strokeColor"
       ? hasStrokeColor(element.type)
-      : hasBackground(element.type);
+      : hasBackgroundColor(element.type);
 
   const targets: ExcalidrawElement[] = getSelectedElements(elements, appState, {
     includeBoundTextElement: property === "strokeColor",

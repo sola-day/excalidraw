@@ -2,6 +2,7 @@ import {
   applyDarkModeFilter,
   COLOR_WHITE,
   FRAME_STYLE,
+  isTransparent,
   THEME,
   throttleRAF,
 } from "@excalidraw/common";
@@ -464,6 +465,37 @@ const _renderStaticScene = ({
       frameClip(frame, context, renderConfig, appState);
     }
   };
+
+  // Frame backgrounds: a flat backdrop under everything, so the frame's
+  // content (wherever it sits in z-order) is painted on top
+  if (appState.frameRendering.enabled) {
+    for (const frame of visibleElements) {
+      if (frame.type !== "frame" || isTransparent(frame.backgroundColor)) {
+        continue;
+      }
+      context.save();
+      context.globalAlpha = frame.opacity / 100;
+      context.fillStyle = applyDarkModeFilter(
+        frame.backgroundColor,
+        appState.theme === THEME.DARK,
+      );
+      context.translate(frame.x + appState.scrollX, frame.y + appState.scrollY);
+      context.beginPath();
+      if (context.roundRect) {
+        context.roundRect(
+          0,
+          0,
+          frame.width,
+          frame.height,
+          FRAME_STYLE.radius / appState.zoom.value,
+        );
+      } else {
+        context.rect(0, 0, frame.width, frame.height);
+      }
+      context.fill();
+      context.restore();
+    }
+  }
 
   // Paint visible elements
   visibleElements

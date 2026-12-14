@@ -8,6 +8,7 @@ import {
   getFontFamilyString,
   isRTL,
   isTestEnv,
+  isTransparent,
   getVerticalOffset,
   applyDarkModeFilter,
   MIME_TYPES,
@@ -869,6 +870,37 @@ export const renderSceneToSvg = (
 ) => {
   if (!svgRoot) {
     return;
+  }
+
+  // frame backgrounds, under everything (as on canvas)
+  if (renderConfig.frameRendering.enabled) {
+    for (const frame of elements) {
+      if (
+        frame.type !== "frame" ||
+        frame.isDeleted ||
+        isTransparent(frame.backgroundColor)
+      ) {
+        continue;
+      }
+      const rect = svgRoot.ownerDocument.createElementNS(SVG_NS, "rect");
+      rect.setAttribute("x", `${frame.x + renderConfig.offsetX}`);
+      rect.setAttribute("y", `${frame.y + renderConfig.offsetY}`);
+      rect.setAttribute("width", `${frame.width}`);
+      rect.setAttribute("height", `${frame.height}`);
+      rect.setAttribute("rx", FRAME_STYLE.radius.toString());
+      rect.setAttribute("ry", FRAME_STYLE.radius.toString());
+      rect.setAttribute(
+        "fill",
+        applyDarkModeFilter(
+          frame.backgroundColor,
+          renderConfig.theme === THEME.DARK,
+        ),
+      );
+      if (frame.opacity !== 100) {
+        rect.setAttribute("opacity", `${frame.opacity / 100}`);
+      }
+      svgRoot.appendChild(rect);
+    }
   }
 
   // render elements
