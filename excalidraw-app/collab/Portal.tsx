@@ -193,6 +193,7 @@ class Portal {
     const data: SocketUpdateDataSource[typeof updateType] = {
       type: updateType,
       payload: {
+        frameSaves: !!this.collab.frameSaves,
         elements: syncableElements,
       },
     };

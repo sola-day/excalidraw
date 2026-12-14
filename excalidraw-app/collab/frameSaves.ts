@@ -8,7 +8,10 @@ import {
 } from "@excalidraw/excalidraw/data/encryption";
 import { createStore, del, entries, set } from "idb-keyval";
 
-import type { OrderedExcalidrawElement as Element } from "@excalidraw/element/types";
+import type {
+  ExcalidrawElement,
+  OrderedExcalidrawElement as Element,
+} from "@excalidraw/element/types";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 
 import { atom, appJotaiStore } from "../app-jotai";
@@ -16,7 +19,8 @@ import { apiFetch, ApiError } from "../data/api";
 import { encodeParts, decodeScene } from "../data/sceneParts";
 import { fetchStoredScene } from "../data/storage";
 
-import { roomKeyHeaders } from "./roomAccess";
+import { legacyImages, markRecoveredImages } from "./legacyRoom";
+import { roomKeyHeaders, roomAccessAtom } from "./roomAccess";
 
 import type Portal from "./Portal";
 
@@ -65,6 +69,13 @@ export class FrameSaves {
   ) {
     this.api = portal.collab.excalidrawAPI;
     this.store = createStore("wildmaker-drafts-" + room, "changes");
+  }
+
+  hasDraft(id: string) {
+    return (
+      this.dirty.has(id) ||
+      [...this.conflicts.values()].some((d) => d.element.id === id)
+    );
   }
 
   get pending() {
@@ -136,6 +147,28 @@ export class FrameSaves {
       this.timer = undefined;
       void this.flush();
     }, delay);
+  }
+
+  // After the room key has been verified by the API, recover cached files
+  // referenced by the old cloud scene. No unrelated local canvas is loaded.
+  async migrateImages(elements: readonly ExcalidrawElement[]) {
+    const access = appJotaiStore.get(roomAccessAtom);
+    if (this.closed || access?.roomId !== this.room || !access.canEdit) {
+      return [];
+    }
+    const files = await legacyImages(elements).catch(() => []);
+    if (this.closed || !files.length) {
+      return [];
+    }
+    const recovered = markRecoveredImages(
+      this.api.getSceneElementsIncludingDeleted(),
+      files,
+    ).filter((e) => !this.dirty.has(e.id));
+    if (recovered.length) {
+      this.api.addFiles(files);
+      this.record(recovered);
+    }
+    return recovered;
   }
 
   async restore(elements: Element[], rev: number) {

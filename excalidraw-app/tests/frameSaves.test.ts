@@ -99,3 +99,17 @@ it("keeps only the failing frame queued after two local edits", async () => {
     saves.close();
   }
 });
+
+it("migrates newer legacy edits without reviving deletions or rolling back the board", async () => {
+  const { legacyChanges } = await import("../collab/legacyRoom");
+  const deleted = { ...text, id: "gone", isDeleted: true };
+  const current = { ...text, version: 3 };
+  const next = { ...text, version: 4 };
+  const stale = { ...image, updated: 0 };
+  expect(
+    legacyChanges(
+      [text, next, { ...deleted, version: 4, isDeleted: false }, stale],
+      [current, deleted],
+    ),
+  ).toEqual([next]);
+});

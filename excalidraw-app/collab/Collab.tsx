@@ -89,7 +89,8 @@ import { resetBrowserStateVersions } from "../data/tabSync";
 import { getSyncableElements } from "../data/syncable";
 
 import { FrameSaves, frameMode } from "./frameSaves";
-import { clearRoomAccess } from "./roomAccess";
+import { legacyChanges } from "./legacyRoom";
+import { clearRoomAccess, roomAccessAtom } from "./roomAccess";
 
 import { collabErrorIndicatorAtom } from "./CollabError";
 import Portal from "./Portal";
@@ -528,7 +529,30 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       })
       .map((element) => (element as InitializedExcalidrawImageElement).fileId);
 
-    return await this.fileManager.getFiles(unfetchedImages);
+    const frames = this.frameSaves;
+    const result = await this.fileManager.getFiles(unfetchedImages);
+    if (frames && frames === this.frameSaves && opts.forceFetchFiles) {
+      const missing = opts.elements.filter(
+        (e) =>
+          isInitializedImageElement(e) && result.erroredFiles.has(e.fileId),
+      );
+      const recovered = await frames.migrateImages(missing);
+      if (recovered.length && frames === this.frameSaves) {
+        const changes = new Map(recovered.map((e) => [e.id, e]));
+        for (const e of recovered) {
+          if (isInitializedImageElement(e)) {
+            result.erroredFiles.delete(e.fileId);
+          }
+        }
+        this.excalidrawAPI.updateScene({
+          elements: this.getSceneElementsIncludingDeleted().map(
+            (e) => changes.get(e.id) ?? e,
+          ),
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+    }
+    return result;
   };
 
   private decryptPayload = async (
@@ -596,6 +620,40 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     );
 
     let loading = false;
+    const receiveLegacy = async (
+      elements: readonly OrderedExcalidrawElement[],
+    ) => {
+      const initial = await scenePromise;
+      const frames = this.frameSaves;
+      const access = appJotaiStore.get(roomAccessAtom);
+      if (
+        !frames ||
+        this.portal.roomId !== roomId ||
+        access?.roomId !== roomId ||
+        !access.canEdit
+      ) {
+        return;
+      }
+      // INIT can arrive before App has applied its initial render. Compare
+      // against both snapshots so that a stale peer cannot revive a deletion.
+      const newer = legacyChanges(
+        legacyChanges(elements, initial?.elements ?? []),
+        this.getSceneElementsIncludingDeleted(),
+      ).filter((e) => !frames.hasDraft(e.id));
+      if (!newer.length) {
+        return;
+      }
+      const merged = this._reconcileElements(
+        toBrandedType<readonly RemoteExcalidrawElement[]>(newer),
+      );
+      this.handleRemoteSceneUpdate(merged);
+      const incoming = new Map(newer.map((e) => [e.id, e.versionNonce]));
+      frames.record(
+        merged.filter(
+          (e) => incoming.has(e.id) && incoming.get(e.id) === e.versionNonce,
+        ),
+      );
+    };
     const fallbackInitializationHandler = () => {
       if (loading) {
         return;
@@ -675,6 +733,9 @@ class Collab extends PureComponent<CollabProps, CollabState> {
           case WS_SUBTYPES.INIT: {
             if (frameMode(roomId)) {
               fallbackInitializationHandler();
+              if (!decryptedData.payload.frameSaves) {
+                void receiveLegacy(decryptedData.payload.elements);
+              }
               break;
             }
             if (!this.portal.socketInitialized) {
@@ -694,6 +755,14 @@ class Collab extends PureComponent<CollabProps, CollabState> {
             break;
           }
           case WS_SUBTYPES.UPDATE:
+            if (
+              frameMode(roomId) &&
+              !decryptedData.payload.frameSaves &&
+              appJotaiStore.get(roomAccessAtom)?.canEdit
+            ) {
+              void receiveLegacy(decryptedData.payload.elements);
+              break;
+            }
             this.handleRemoteSceneUpdate(
               this._reconcileElements(
                 toBrandedType<readonly RemoteExcalidrawElement[]>(

@@ -55,12 +55,14 @@ export type SocketUpdateDataSource = {
   SCENE_INIT: {
     type: WS_SUBTYPES.INIT;
     payload: {
+      frameSaves?: boolean;
       elements: readonly OrderedExcalidrawElement[];
     };
   };
   SCENE_UPDATE: {
     type: WS_SUBTYPES.UPDATE;
     payload: {
+      frameSaves?: boolean;
       elements: readonly OrderedExcalidrawElement[];
     };
   };
