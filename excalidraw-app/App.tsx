@@ -172,6 +172,9 @@ import {
 } from "./cloud/cloudState";
 import { API_URL } from "./data/api";
 
+import { SaveRoomButton } from "./collab/SaveRoomButton";
+import { roomAccessAtom } from "./collab/roomAccess";
+
 import type { CollabAPI } from "./collab/Collab";
 
 polyfill();
@@ -469,6 +472,7 @@ const ExcalidrawWrapper = () => {
   }, []);
 
   const [, setShareDialogState] = useAtom(shareDialogStateAtom);
+  const roomAccess = useAtomValue(roomAccessAtom);
   const [collabAPI] = useAtom(collabAPIAtom);
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
@@ -1043,6 +1047,14 @@ const ExcalidrawWrapper = () => {
       >
         {collabAPI && isCollabAvailable && !sharedView && (
           <Region area="top-right">
+            {isCollaborating && roomAccess?.canEdit && (
+              <Region.Item>
+                <SaveRoomButton
+                  key={roomAccess.roomId}
+                  save={collabAPI.saveNow}
+                />
+              </Region.Item>
+            )}
             {collabError.message && (
               <Region.Item mobile="hide">
                 <CollabError collabError={collabError} />

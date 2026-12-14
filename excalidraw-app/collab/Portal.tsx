@@ -117,12 +117,16 @@ class Portal {
     }
   }
 
-  queueFileUpload = throttle(async () => {
+  uploadFiles = async () => {
+    const socket = this.socket;
     try {
       await this.collab.fileManager.saveFiles({
         elements: this.collab.excalidrawAPI.getSceneElementsIncludingDeleted(),
         files: this.collab.excalidrawAPI.getFiles(),
       });
+      if (socket !== this.socket) {
+        return;
+      }
     } catch (error: any) {
       if (error.name !== "AbortError") {
         this.collab.excalidrawAPI.updateScene({
@@ -153,7 +157,9 @@ class Portal {
         captureUpdate: CaptureUpdateAction.NEVER,
       });
     }
-  }, FILE_UPLOAD_TIMEOUT);
+  };
+
+  queueFileUpload = throttle(this.uploadFiles, FILE_UPLOAD_TIMEOUT);
 
   broadcastScene = async (
     updateType: WS_SUBTYPES.INIT | WS_SUBTYPES.UPDATE,
