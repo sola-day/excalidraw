@@ -74,6 +74,49 @@ const ACCESS_MESSAGES: Record<string, string> = {
   resumed: "主持人已恢复编辑，可以继续画了。",
 };
 
+const setViewMode = (api: ExcalidrawImperativeAPI, enabled: boolean) => {
+  if (api.getAppState().viewModeEnabled !== enabled) {
+    api.updateScene({
+      appState: { viewModeEnabled: enabled },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  }
+};
+
+/**
+ * Keep read-only clients in view mode: scene loading on join (and the view
+ * mode shortcut) can switch it off after the access arrived.
+ */
+let lastNoticeAt = 0;
+const showNotice = (api: ExcalidrawImperativeAPI, access: RoomAccess) => {
+  lastNoticeAt = Date.now();
+  api.setToast({
+    message: access.locked ? ACCESS_MESSAGES.locked : ACCESS_MESSAGES.guest,
+    closable: true,
+    duration: 6000,
+  });
+};
+
+const enforcedApis = new WeakSet<ExcalidrawImperativeAPI>();
+const enforceViewMode = (api: ExcalidrawImperativeAPI) => {
+  if (enforcedApis.has(api)) {
+    return;
+  }
+  enforcedApis.add(api);
+  api.onChange((_elements, appState) => {
+    const access = appJotaiStore.get(roomAccessAtom);
+    if (access && !access.canEdit && !appState.viewModeEnabled) {
+      // not inside onChange's own update
+      setTimeout(() => {
+        setViewMode(api, true);
+        if (Date.now() - lastNoticeAt > 10_000) {
+          showNotice(api, access);
+        }
+      });
+    }
+  });
+};
+
 /** apply the server's answer about what this client may do in the room */
 export const applyRoomAccess = (
   api: ExcalidrawImperativeAPI | null,
@@ -85,12 +128,8 @@ export const applyRoomAccess = (
   if (!api) {
     return;
   }
-  if (api.getAppState().viewModeEnabled !== !access.canEdit) {
-    api.updateScene({
-      appState: { viewModeEnabled: !access.canEdit },
-      captureUpdate: CaptureUpdateAction.NEVER,
-    });
-  }
+  enforceViewMode(api);
+  setViewMode(api, !access.canEdit);
   const message = !access.canEdit
     ? access.locked
       ? ACCESS_MESSAGES.locked
@@ -101,6 +140,7 @@ export const applyRoomAccess = (
   const changed =
     !prev || prev.canEdit !== access.canEdit || prev.locked !== access.locked;
   if (message && changed && access.role !== "host") {
+    lastNoticeAt = Date.now();
     api.setToast({ message, closable: true, duration: 6000 });
   }
 };
@@ -109,11 +149,8 @@ export const applyRoomAccess = (
 export const clearRoomAccess = (api: ExcalidrawImperativeAPI | null) => {
   const prev = appJotaiStore.get(roomAccessAtom);
   appJotaiStore.set(roomAccessAtom, null);
-  if (prev && !prev.canEdit && api?.getAppState().viewModeEnabled) {
-    api.updateScene({
-      appState: { viewModeEnabled: false },
-      captureUpdate: CaptureUpdateAction.NEVER,
-    });
+  if (prev && !prev.canEdit && api) {
+    setViewMode(api, false);
   }
 };
 
