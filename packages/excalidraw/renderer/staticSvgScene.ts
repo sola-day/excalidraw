@@ -40,6 +40,7 @@ import { getCornerRadius, isPathALoop } from "@excalidraw/element";
 import { ShapeCache } from "@excalidraw/element";
 import {
   getStickyNoteFooter,
+  STICKY_NOTE_SHOW_DATE,
   getStickyNotePathCommands,
   type StickyNotePathCommand,
 } from "@excalidraw/element";
@@ -240,7 +241,9 @@ const renderElementToSvg = (
       group.appendChild(rect);
       group.appendChild(edgeShadow);
 
-      const footer = getStickyNoteFooter(element);
+      const footer = STICKY_NOTE_SHOW_DATE
+        ? getStickyNoteFooter(element)
+        : null;
       if (footer) {
         const dateText = svgRoot.ownerDocument.createElementNS(SVG_NS, "text");
         dateText.setAttribute("x", `${footer.x}`);

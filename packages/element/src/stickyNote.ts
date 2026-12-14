@@ -464,6 +464,9 @@ export const getStickyNoteDateLabel = (
     : `${label} ${year}`;
 };
 
+/** paint the creation date in a sticky note's corner (off on this deploy) */
+export const STICKY_NOTE_SHOW_DATE = false;
+
 /**
  * What the footer paints and where, in note-local coordinates — shared by the
  * canvas and SVG renderers, which take the font and opacity from
