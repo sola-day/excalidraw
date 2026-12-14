@@ -152,12 +152,10 @@ export const AppMainMenu: React.FC<{
       <MainMenu.Item icon={presentationIcon} onSelect={props.onPresent}>
         演示
       </MainMenu.Item>
-      <MainMenu.DefaultItems.CommandPalette className="highlighted" />
       <MainMenu.DefaultItems.SearchMenu />
       <MainMenu.DefaultItems.Help />
       <MainMenu.DefaultItems.ClearCanvas />
       <MainMenu.Separator />
-      <MainMenu.DefaultItems.Socials />
       {authState.status === "signedIn" ? (
         <MainMenu.Item
           icon={loginIcon}
@@ -194,7 +192,6 @@ export const AppMainMenu: React.FC<{
         </MainMenu.Item>
       )}
       <MainMenu.Separator />
-      <MainMenu.DefaultItems.Preferences />
       <MainMenu.DefaultItems.ToggleTheme allowSystemTheme theme={props.theme} />
       <MainMenu.ItemCustom>
         <LanguageList style={{ width: "100%" }} />
