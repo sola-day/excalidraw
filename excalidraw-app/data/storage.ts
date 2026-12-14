@@ -244,6 +244,16 @@ export const saveToStorage = async (
       ) {
         continue;
       }
+      // dropped connection (big scene, busy server) or a transient server
+      // error: back off and retry before reporting a failed save
+      const transient =
+        !(error instanceof ApiError) ||
+        error.status === 429 ||
+        error.status >= 500;
+      if (transient && attempt < SAVE_SCENE_MAX_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+        continue;
+      }
       throw error;
     }
 
