@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   VITE_APP_PORT: string;
 
   VITE_APP_BACKEND_V2_GET_URL: string;
+  /** "<roomId>,<roomKey>": the site root opens this collab room (event board) */
+  VITE_APP_EVENT_ROOM?: string;
   VITE_APP_BACKEND_V2_POST_URL: string;
 
   // collaboration WebSocket server (https: string

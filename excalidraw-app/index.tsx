@@ -12,6 +12,18 @@ performance.mark("excalidraw:app-start");
 // the app reads it
 restoreUrlAfterSignIn();
 
+// event board: the bare site root opens one fixed collab room, so everyone
+// who visits lands on the same board (links with a hash or path keep working)
+const eventRoom = import.meta.env.VITE_APP_EVENT_ROOM?.trim();
+if (
+  eventRoom &&
+  window.location.pathname === "/" &&
+  !window.location.hash &&
+  !window.location.search
+) {
+  window.history.replaceState(null, "", `/#room=${eventRoom}`);
+}
+
 window.__EXCALIDRAW_SHA__ = import.meta.env.VITE_APP_GIT_SHA;
 const rootElement = document.getElementById("root")!;
 const root = createRoot(rootElement);
