@@ -16,7 +16,7 @@ build:
     VITE_APP_ENABLE_ESLINT: "${{VITE_APP_ENABLE_ESLINT}}"
     VITE_APP_DISABLE_SENTRY: "${{VITE_APP_DISABLE_SENTRY}}"
 deploy:
-  hostname: create.raindrop.link
+  hostname: wildmaker.raindrop.link
   port: 80
   resources:
     cpuMHz: 256

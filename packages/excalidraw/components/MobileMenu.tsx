@@ -10,6 +10,7 @@ import { SCROLLBAR_WIDTH, SCROLLBAR_MARGIN } from "../scene/scrollbars";
 import { ExitViewModeButton, MobileShapeActions } from "./Actions";
 import { RegionPhoneItems } from "./regions/RegionItems";
 import { MobileToolbar } from "./MobileToolbar";
+import { MobileToolbarShapesInMenu } from "./MobileToolbarShapesInMenu";
 import { FixedSideContainer } from "./FixedSideContainer";
 
 import { Island } from "./Island";
@@ -125,7 +126,11 @@ export const MobileMenu = ({
   };
 
   const renderToolbar = () => {
-    return <MobileToolbar app={app} setAppState={setAppState} />;
+    return app.props.UIOptions.tools?.shapesInMenu ? (
+      <MobileToolbarShapesInMenu app={app} setAppState={setAppState} />
+    ) : (
+      <MobileToolbar app={app} setAppState={setAppState} />
+    );
   };
 
   const shouldRenderScrollBackToContent =
