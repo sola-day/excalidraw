@@ -7,11 +7,12 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { decryptData } from "@excalidraw/excalidraw/data/encryption";
 import { randomInteger } from "@excalidraw/common";
 
+import type { ExcalidrawElement } from "@excalidraw/element/types";
+
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
 import { appJotaiStore, atom } from "../app-jotai";
 import { apiFetch } from "../data/api";
-
-import type { ExcalidrawElement } from "@excalidraw/element/types";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 const ROOM_KEY_STORAGE = "excalidraw-room-key";
 

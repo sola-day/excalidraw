@@ -65,7 +65,10 @@ export const AppMainMenu: React.FC<{
       >
         {roomAccess.locked ? "允许编辑（现在只有主持人能改）" : "禁止编辑"}
       </MainMenu.Item>
-      <MainMenu.Item icon={historyIcon} onSelect={() => setRoomBackupsOpen(true)}>
+      <MainMenu.Item
+        icon={historyIcon}
+        onSelect={() => setRoomBackupsOpen(true)}
+      >
         白板备份…
       </MainMenu.Item>
       <MainMenu.Separator />

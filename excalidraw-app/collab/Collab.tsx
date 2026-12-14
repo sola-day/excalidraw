@@ -55,7 +55,6 @@ import type { Mutable, ValueOf } from "@excalidraw/common/utility-types";
 
 import { appJotaiStore, atom } from "../app-jotai";
 
-import { clearRoomAccess } from "./roomAccess";
 import {
   CURSOR_SYNC_TIMEOUT,
   FILE_UPLOAD_MAX_BYTES,
@@ -88,6 +87,8 @@ import {
 import { resetBrowserStateVersions } from "../data/tabSync";
 
 import { getSyncableElements } from "../data/syncable";
+
+import { clearRoomAccess } from "./roomAccess";
 
 import { collabErrorIndicatorAtom } from "./CollabError";
 import Portal from "./Portal";

@@ -15,8 +15,9 @@ import { WS_EVENTS, FILE_UPLOAD_TIMEOUT, WS_SUBTYPES } from "../app_constants";
 
 import { isSyncableElement } from "../data/syncable";
 
-import type { SocketUpdateData, SocketUpdateDataSource } from "../data";
 import { applyRoomAccess, getRoomKey } from "./roomAccess";
+
+import type { SocketUpdateData, SocketUpdateDataSource } from "../data";
 
 import type { RoomAccess } from "./roomAccess";
 import type { TCollabClass } from "./Collab";

@@ -2,6 +2,8 @@ import { Dialog } from "@excalidraw/excalidraw/components/Dialog";
 import { FilledButton } from "@excalidraw/excalidraw/components/FilledButton";
 import { useCallback, useEffect, useState } from "react";
 
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
 import { atom, useAtom, useAtomValue } from "../app-jotai";
 
 import {
@@ -12,7 +14,6 @@ import {
 } from "./roomAccess";
 
 import type { RoomBackup } from "./roomAccess";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 export const roomBackupsDialogOpenAtom = atom(false);
 
@@ -67,11 +68,7 @@ export const RoomBackupsDialog = ({
   };
 
   return (
-    <Dialog
-      onCloseRequest={() => setOpen(false)}
-      title="白板备份"
-      size="small"
-    >
+    <Dialog onCloseRequest={() => setOpen(false)} title="白板备份" size="small">
       <div className="CloudDrawings">
         <p className="CloudDrawings__hint">
           白板有改动时，每 5 分钟自动备份一次，保留 14
