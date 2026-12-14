@@ -156,3 +156,18 @@
     --plus-banner-subtitle: #8f8cc4;
   }
 }
+
+.excalidraw .save-room-button {
+  background: var(--color-surface-primary-container);
+  color: var(--color-on-primary-container);
+  border: none;
+  border-radius: var(--border-radius-lg);
+  padding: 0 12px;
+  height: 36px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: progress;
+  }
+}

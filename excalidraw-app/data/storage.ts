@@ -192,6 +192,7 @@ export const saveToStorage = async (
   portal: Portal,
   elements: readonly SyncableExcalidrawElement[],
   appState: AppState,
+  { force = false } = {},
 ) => {
   const { roomId, roomKey, socket } = portal;
   if (
@@ -199,7 +200,7 @@ export const saveToStorage = async (
     !roomId ||
     !roomKey ||
     !socket ||
-    isSavedToStorage(portal, elements)
+    (!force && isSavedToStorage(portal, elements))
   ) {
     return null;
   }

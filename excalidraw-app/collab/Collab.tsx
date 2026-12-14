@@ -123,6 +123,7 @@ export interface CollabAPI {
   onPointerUpdate: CollabInstance["onPointerUpdate"];
   startCollaboration: CollabInstance["startCollaboration"];
   stopCollaboration: CollabInstance["stopCollaboration"];
+  saveNow: CollabInstance["saveNow"];
   syncElements: CollabInstance["syncElements"];
   fetchImageFilesFromStorage: CollabInstance["fetchImageFilesFromStorage"];
   setUsername: CollabInstance["setUsername"];
@@ -242,6 +243,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       isCollaborating: this.isCollaborating,
       onPointerUpdate: this.onPointerUpdate,
       startCollaboration: this.startCollaboration,
+      saveNow: this.saveNow,
       syncElements: this.syncElements,
       fetchImageFilesFromStorage: this.fetchImageFilesFromStorage,
       stopCollaboration: this.stopCollaboration,
@@ -330,22 +332,54 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     }
   });
 
+  saveNow = async () => {
+    const { socket } = this.portal;
+    const canSave = () =>
+      this.portal.isOpen() &&
+      this.portal.socket === socket &&
+      !this.excalidrawAPI.getAppState().viewModeEnabled;
+    if (!canSave()) {
+      return false;
+    }
+    await this.portal.uploadFiles();
+    if (!canSave()) {
+      return false;
+    }
+    const elements = getSyncableElements(
+      this.getSceneElementsIncludingDeleted(),
+    );
+    const filesReady = !elements.some(
+      (element) =>
+        !element.isDeleted &&
+        isInitializedImageElement(element) &&
+        element.status !== "saved",
+    );
+    const stored = await this.saveCollabRoomToStorage(elements, true);
+    return stored && filesReady;
+  };
+
   saveCollabRoomToStorage = async (
     syncableElements: readonly SyncableExcalidrawElement[],
+    force = false,
   ) => {
+    const { socket } = this.portal;
     syncableElements = cloneJSON(syncableElements);
     try {
       const storedElements = await saveToStorage(
         this.portal,
         syncableElements,
         this.excalidrawAPI.getAppState(),
+        { force },
       );
-
+      if (socket !== this.portal.socket || !storedElements) {
+        return false;
+      }
       this.resetErrorIndicator();
 
-      if (this.isCollaborating() && storedElements) {
+      if (this.isCollaborating()) {
         this.handleRemoteSceneUpdate(this._reconcileElements(storedElements));
       }
+      return true;
     } catch (error: any) {
       const errorMessage = /is longer than.*?bytes/.test(error.message)
         ? t("errors.collabSaveFailed_sizeExceeded")
@@ -369,6 +403,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       }
 
       console.error(error);
+      return false;
     }
   };
 
