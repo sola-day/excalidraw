@@ -5,7 +5,7 @@ import { KEYS } from "@excalidraw/common";
 
 import { trackEvent } from "../analytics";
 import { useTunnels } from "../context/tunnels";
-import { TOOLBAR_FOLD_ORDER } from "../hooks/useToolbarFolding";
+import { getToolbarFoldOrder } from "../hooks/useToolbarFolding";
 import { t } from "../i18n";
 
 import { useEditorInterface, useStylesPanelMode } from "./App.context";
@@ -31,12 +31,15 @@ import {
   ArrowToolButton,
   DiamondToolButton,
   EllipseToolButton,
+  EmbeddableToolButton,
   EraserToolButton,
   FreedrawToolPopover,
   FreedrawToolButton,
   getToolLetter,
   getToolShortcut,
+  FrameToolButton,
   HandToolButton,
+  ImageToolButton,
   LassoToolButton,
   LineToolButton,
   RectangleToolButton,
@@ -50,12 +53,23 @@ import { isToolButtonDisabled } from "./toolButtons";
 
 import type { FoldableToolType } from "../hooks/useToolbarFolding";
 
+import type { ToolbarToolType } from "./Tools";
+
 import type {
   AppClassProperties,
   AppProps,
   AppState,
   UIAppState,
 } from "../types";
+
+/** shape tools kept in the dropdown with `UIOptions.tools.shapesInMenu` */
+const MENU_SHAPE_TOOLS: readonly ToolbarToolType[] = [
+  "rectangle",
+  "diamond",
+  "ellipse",
+  "arrow",
+  "line",
+];
 
 const ExtraToolsDropdown = ({
   app,
@@ -85,9 +99,13 @@ const ExtraToolsDropdown = ({
     activeTool.type === "lasso" &&
     app.state.preferredSelectionTool.type !== "lasso";
   const embeddableToolSelected = activeTool.type === "embeddable";
-  const foldedToolSelected = foldedTools.find(
-    (type) => activeTool.type === type,
-  );
+  const shapesInMenu = !!UIOptions.tools?.shapesInMenu;
+  // with `shapesInMenu`, image/frame/embed are toolbar tools (folded ones
+  // come in via `foldedTools`) and the basic shapes live here instead
+  const menuTools: readonly ToolbarToolType[] = shapesInMenu
+    ? [...foldedTools, ...MENU_SHAPE_TOOLS]
+    : foldedTools;
+  const foldedToolSelected = menuTools.find((type) => activeTool.type === type);
 
   return (
     <DropdownMenu open={isExtraToolsMenuOpen}>
@@ -95,9 +113,10 @@ const ExtraToolsDropdown = ({
         className={clsx("App-toolbar__extra-tools-trigger", {
           "App-toolbar__extra-tools-trigger--selected":
             !!foldedToolSelected ||
-            imageToolSelected ||
-            frameToolSelected ||
-            embeddableToolSelected ||
+            (!shapesInMenu &&
+              (imageToolSelected ||
+                frameToolSelected ||
+                embeddableToolSelected)) ||
             (isFullStylesPanel && drawShapeToolSelected) ||
             lassoToolSelected ||
             bucketFillToolSelected ||
@@ -114,6 +133,16 @@ const ExtraToolsDropdown = ({
       >
         {foldedToolSelected
           ? TOOLS[foldedToolSelected].icon
+          : shapesInMenu
+          ? isFullStylesPanel && drawShapeToolSelected
+            ? drawShapeToolIcon
+            : laserToolSelected && !app.props.isCollaborating
+            ? laserPointerToolIcon
+            : lassoToolSelected
+            ? LassoIcon
+            : bucketFillToolSelected
+            ? bucketFillIcon
+            : DotsIcon
           : imageToolSelected
           ? ImageIcon
           : frameToolSelected
@@ -135,7 +164,7 @@ const ExtraToolsDropdown = ({
         onSelect={() => setIsExtraToolsMenuOpen(false)}
         className="App-toolbar__extra-tools-dropdown"
       >
-        {foldedTools.map((type) => (
+        {menuTools.map((type) => (
           <DropdownMenu.Item
             key={type}
             onSelect={() => {
@@ -153,8 +182,8 @@ const ExtraToolsDropdown = ({
             {t(`toolBar.${type}`)}
           </DropdownMenu.Item>
         ))}
-        {foldedTools.length > 0 && <DropdownMenu.Separator />}
-        {UIOptions.tools?.image !== false && (
+        {menuTools.length > 0 && <DropdownMenu.Separator />}
+        {!shapesInMenu && UIOptions.tools?.image !== false && (
           <DropdownMenu.Item
             onSelect={() => app.setActiveTool({ type: "image" })}
             icon={ImageIcon}
@@ -166,25 +195,29 @@ const ExtraToolsDropdown = ({
             {t("toolBar.image")}
           </DropdownMenu.Item>
         )}
-        <DropdownMenu.Item
-          onSelect={() => app.setActiveTool({ type: "frame" })}
-          icon={frameToolIcon}
-          shortcut={KEYS.F.toLocaleUpperCase()}
-          data-testid="toolbar-frame"
-          selected={frameToolSelected}
-          disabled={isToolButtonDisabled(app, "frame")}
-        >
-          {t("toolBar.frame")}
-        </DropdownMenu.Item>
-        <DropdownMenu.Item
-          onSelect={() => app.setActiveTool({ type: "embeddable" })}
-          icon={EmbedIcon}
-          data-testid="toolbar-embeddable"
-          selected={embeddableToolSelected}
-          disabled={isToolButtonDisabled(app, "embeddable")}
-        >
-          {t("toolBar.embeddable")}
-        </DropdownMenu.Item>
+        {!shapesInMenu && (
+          <>
+            <DropdownMenu.Item
+              onSelect={() => app.setActiveTool({ type: "frame" })}
+              icon={frameToolIcon}
+              shortcut={KEYS.F.toLocaleUpperCase()}
+              data-testid="toolbar-frame"
+              selected={frameToolSelected}
+              disabled={isToolButtonDisabled(app, "frame")}
+            >
+              {t("toolBar.frame")}
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              onSelect={() => app.setActiveTool({ type: "embeddable" })}
+              icon={EmbedIcon}
+              data-testid="toolbar-embeddable"
+              selected={embeddableToolSelected}
+              disabled={isToolButtonDisabled(app, "embeddable")}
+            >
+              {t("toolBar.embeddable")}
+            </DropdownMenu.Item>
+          </>
+        )}
         <DropdownMenu.Item
           onSelect={() => app.setActiveTool({ type: "autoshape" })}
           icon={drawShapeToolIcon}
@@ -283,13 +316,17 @@ export const Toolbar = ({
   const activeTool = appState.activeTool;
   const toolProps = { app, activeTool };
 
-  const folded = new Set<FoldableToolType>(
-    TOOLBAR_FOLD_ORDER.slice(0, foldedCount),
-  );
+  const shapesInMenu = !!UIOptions.tools?.shapesInMenu;
+  const foldOrder = getToolbarFoldOrder(shapesInMenu);
+  const folded = new Set<FoldableToolType>(foldOrder.slice(0, foldedCount));
   // in toolbar order
-  const foldedTools = [...TOOLBAR_FOLD_ORDER]
+  const foldedTools = [...foldOrder]
     .reverse()
-    .filter((type) => folded.has(type));
+    .filter(
+      (type) =>
+        folded.has(type) &&
+        (type !== "image" || UIOptions.tools?.image !== false),
+    );
   const shows = (type: FoldableToolType) => !folded.has(type);
 
   return (
@@ -344,19 +381,39 @@ export const Toolbar = ({
         ) : (
           <SelectionToolButton {...toolProps} />
         )}
-        {shows("rectangle") && <RectangleToolButton {...toolProps} />}
-        {shows("diamond") && <DiamondToolButton {...toolProps} />}
-        {shows("ellipse") && <EllipseToolButton {...toolProps} />}
-        {shows("arrow") && <ArrowToolButton {...toolProps} />}
-        {shows("line") && <LineToolButton {...toolProps} />}
-        {shows("freedraw") &&
-          (isCompactStylesPanel ? (
-            <FreedrawToolPopover {...toolProps} />
-          ) : (
-            <FreedrawToolButton {...toolProps} />
-          ))}
-        {shows("text") && <TextToolButton {...toolProps} />}
-        {shows("stickynote") && <StickyNoteToolButton {...toolProps} />}
+        {shapesInMenu ? (
+          <>
+            {shows("image") && UIOptions.tools?.image !== false && (
+              <ImageToolButton {...toolProps} />
+            )}
+            {shows("text") && <TextToolButton {...toolProps} />}
+            {shows("stickynote") && <StickyNoteToolButton {...toolProps} />}
+            {shows("freedraw") &&
+              (isCompactStylesPanel ? (
+                <FreedrawToolPopover {...toolProps} />
+              ) : (
+                <FreedrawToolButton {...toolProps} />
+              ))}
+            {shows("frame") && <FrameToolButton {...toolProps} />}
+            {shows("embeddable") && <EmbeddableToolButton {...toolProps} />}
+          </>
+        ) : (
+          <>
+            {shows("rectangle") && <RectangleToolButton {...toolProps} />}
+            {shows("diamond") && <DiamondToolButton {...toolProps} />}
+            {shows("ellipse") && <EllipseToolButton {...toolProps} />}
+            {shows("arrow") && <ArrowToolButton {...toolProps} />}
+            {shows("line") && <LineToolButton {...toolProps} />}
+            {shows("freedraw") &&
+              (isCompactStylesPanel ? (
+                <FreedrawToolPopover {...toolProps} />
+              ) : (
+                <FreedrawToolButton {...toolProps} />
+              ))}
+            {shows("text") && <TextToolButton {...toolProps} />}
+            {shows("stickynote") && <StickyNoteToolButton {...toolProps} />}
+          </>
+        )}
         {shows("eraser") && <EraserToolButton {...toolProps} />}
 
         <div

@@ -419,6 +419,8 @@ const isSelfHostedLibraryUrl = (libraryUrl: string) => {
   }
 };
 
+const isEmbeddableHttpUrl = (url: string) => /^https?:\/\//i.test(url);
+
 const ExcalidrawWrapper = () => {
   const excalidrawAPI = useExcalidrawAPI();
 
@@ -1006,6 +1008,9 @@ const ExcalidrawWrapper = () => {
         isCollaborating={isCollaborating}
         viewModeEnabled={sharedView ? true : undefined}
         onPointerUpdate={collabAPI?.onPointerUpdate}
+        // self-hosted: allow embedding any http(s) page, not just the
+        // upstream allow-list (sites that forbid framing still render blank)
+        validateEmbeddable={isEmbeddableHttpUrl}
         UIOptions={{
           canvasActions: {
             toggleTheme: true,
@@ -1013,6 +1018,9 @@ const ExcalidrawWrapper = () => {
               onExportToBackend,
             },
           },
+          // toolbar: hand, select, image, text, sticky note, pen, frame,
+          // web embed, eraser; basic shapes in the extra-tools menu
+          tools: { image: true, shapesInMenu: true },
         }}
         langCode={langCode}
         renderCustomStats={renderCustomStats}

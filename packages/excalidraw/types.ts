@@ -1251,6 +1251,14 @@ export type UIOptions = Partial<{
   canvasActions: CanvasActions;
   tools: {
     image: boolean;
+    /**
+     * Keep the basic shape tools (rectangle, diamond, ellipse, arrow, line)
+     * in the extra-tools dropdown, and show image, frame and web-embed tools
+     * in the toolbar instead.
+     *
+     * @default false
+     */
+    shapesInMenu?: boolean;
   };
   /**
    * Optionally control the editor form factor and desktop UI mode from the host app.

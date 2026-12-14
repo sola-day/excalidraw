@@ -31,7 +31,35 @@ export const TOOLBAR_FOLD_ORDER: readonly Extract<
   "rectangle",
 ];
 
-export type FoldableToolType = typeof TOOLBAR_FOLD_ORDER[number];
+/**
+ * Fold order of the toolbar with the basic shapes kept in the extra-tools
+ * dropdown (`UIOptions.tools.shapesInMenu`).
+ */
+export const SHAPES_IN_MENU_FOLD_ORDER: readonly Extract<
+  ToolbarToolType,
+  | "eraser"
+  | "embeddable"
+  | "frame"
+  | "freedraw"
+  | "stickynote"
+  | "text"
+  | "image"
+>[] = [
+  "eraser",
+  "embeddable",
+  "frame",
+  "freedraw",
+  "stickynote",
+  "text",
+  "image",
+];
+
+export const getToolbarFoldOrder = (shapesInMenu: boolean | undefined) =>
+  shapesInMenu ? SHAPES_IN_MENU_FOLD_ORDER : TOOLBAR_FOLD_ORDER;
+
+export type FoldableToolType =
+  | typeof TOOLBAR_FOLD_ORDER[number]
+  | typeof SHAPES_IN_MENU_FOLD_ORDER[number];
 
 /** sub-pixel slack, so rounding can't flip a tool in and out */
 const TOLERANCE_PX = 0.5;
@@ -47,9 +75,10 @@ export const getToolbarFoldCount = (
   fullWidth: number,
   step: number,
   availableWidth: number,
+  foldOrder: readonly FoldableToolType[] = TOOLBAR_FOLD_ORDER,
 ) =>
   Math.min(
-    TOOLBAR_FOLD_ORDER.length,
+    foldOrder.length,
     Math.max(0, Math.ceil((fullWidth - availableWidth - TOLERANCE_PX) / step)),
   );
 
@@ -88,6 +117,7 @@ export const useToolbarFolding = (
   columnsRef: React.RefObject<HTMLElement | null>,
   enabled: boolean,
   layoutKey: unknown,
+  foldOrder: readonly FoldableToolType[] = TOOLBAR_FOLD_ORDER,
 ) => {
   const [foldedCount, setFoldedCount] = useState(0);
 
@@ -127,7 +157,7 @@ export const useToolbarFolding = (
         tool.getBoundingClientRect().width +
         (parseFloat(getComputedStyle(tool.parentElement).columnGap) || 0);
       const fullWidth = rowWidth + renderedCountRef.current * step;
-      const minWidth = fullWidth - TOOLBAR_FOLD_ORDER.length * step;
+      const minWidth = fullWidth - foldOrder.length * step;
       if (step <= 0 || minWidth <= 0) {
         return null;
       }
@@ -147,6 +177,7 @@ export const useToolbarFolding = (
             metrics.fullWidth,
             metrics.step,
             region.getBoundingClientRect().width,
+            foldOrder,
           )
         : 0;
       if (count === renderedCountRef.current) {
@@ -197,7 +228,7 @@ export const useToolbarFolding = (
       observer.disconnect();
       columns.style.removeProperty(TRACK_VAR);
     };
-  }, [columnsRef, enabled, layoutKey]);
+  }, [columnsRef, enabled, layoutKey, foldOrder]);
 
   return foldedCount;
 };

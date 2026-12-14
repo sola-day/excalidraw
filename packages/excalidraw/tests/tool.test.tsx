@@ -374,6 +374,36 @@ describe("toolbar", () => {
     expect(queryTool("frame")).not.toBe(null);
   });
 
+  it("UIOptions.tools.shapesInMenu: image, frame and embed in the toolbar, shapes in the menu", async () => {
+    await render(
+      <Excalidraw UIOptions={{ tools: { image: true, shapesInMenu: true } }} />,
+    );
+    const toolbarTypes = [
+      ...document.querySelectorAll(".App-toolbar [data-testid^='toolbar-']"),
+    ].map((el) => el.getAttribute("data-testid")!.replace("toolbar-", ""));
+    expect(toolbarTypes).toEqual(
+      expect.arrayContaining([
+        "hand",
+        "selection",
+        "image",
+        "text",
+        "stickynote",
+        "freedraw",
+        "frame",
+        "embeddable",
+        "eraser",
+      ]),
+    );
+    expect(queryTool("rectangle")).toBe(null);
+
+    openExtraTools();
+    for (const type of ["rectangle", "diamond", "ellipse", "arrow", "line"]) {
+      expect(queryTool(type)).not.toBe(null);
+    }
+    fireEvent.click(queryTool("ellipse")!);
+    expect(window.h.state.activeTool.type).toBe("ellipse");
+  });
+
   it("badges tools with their letter shortcut", async () => {
     await render(<Excalidraw />);
     const badge = (type: string) =>

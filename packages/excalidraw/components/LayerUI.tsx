@@ -27,7 +27,10 @@ import { trackEvent } from "../analytics";
 import { TunnelsContext, useInitializeTunnels } from "../context/tunnels";
 import { UIAppStateContext } from "../context/ui-appState";
 import { useAtom, useAtomValue } from "../editor-jotai";
-import { useToolbarFolding } from "../hooks/useToolbarFolding";
+import {
+  getToolbarFoldOrder,
+  useToolbarFolding,
+} from "../hooks/useToolbarFolding";
 
 import { t } from "../i18n";
 import { getScrollToContentState, getSelectedElements } from "../scene";
@@ -201,6 +204,7 @@ const LayerUI = ({
       !appState.viewModeEnabled &&
       appState.openDialog?.name !== "elementLinkSelector",
     stylesPanelMode,
+    getToolbarFoldOrder(UIOptions.tools?.shapesInMenu),
   );
   const tunnels = useInitializeTunnels();
 

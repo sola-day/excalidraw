@@ -331,6 +331,7 @@ export const StickyNoteToolButton = createToolButton("stickynote");
 export const ImageToolButton = createToolButton("image");
 export const EraserToolButton = createToolButton("eraser");
 export const FrameToolButton = createToolButton("frame");
+export const EmbeddableToolButton = createToolButton("embeddable");
 
 /**
  * The selection tool button — pointer-clicking it while the selection tool

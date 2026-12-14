@@ -137,6 +137,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
     },
     tools: {
       image: props.UIOptions?.tools?.image ?? true,
+      shapesInMenu: props.UIOptions?.tools?.shapesInMenu ?? false,
     },
   };
 
