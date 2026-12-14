@@ -11,7 +11,6 @@ import {
 
 import {
   getColorTargetElement,
-  hasBackground,
   hasBackgroundColor,
   hasStrokeColor,
   isStickyNoteBoundText,
