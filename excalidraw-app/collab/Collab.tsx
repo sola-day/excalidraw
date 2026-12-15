@@ -88,7 +88,9 @@ import { resetBrowserStateVersions } from "../data/tabSync";
 
 import { getSyncableElements } from "../data/syncable";
 
-import { clearRoomAccess } from "./roomAccess";
+import { FrameSaves, frameMode } from "./frameSaves";
+import { legacyChanges } from "./legacyRoom";
+import { clearRoomAccess, roomAccessAtom } from "./roomAccess";
 
 import { collabErrorIndicatorAtom } from "./CollabError";
 import Portal from "./Portal";
@@ -123,6 +125,7 @@ export interface CollabAPI {
   onPointerUpdate: CollabInstance["onPointerUpdate"];
   startCollaboration: CollabInstance["startCollaboration"];
   stopCollaboration: CollabInstance["stopCollaboration"];
+  downloadDraft: () => void;
   saveNow: CollabInstance["saveNow"];
   syncElements: CollabInstance["syncElements"];
   fetchImageFilesFromStorage: CollabInstance["fetchImageFilesFromStorage"];
@@ -138,6 +141,7 @@ interface CollabProps {
 }
 
 class Collab extends PureComponent<CollabProps, CollabState> {
+  frameSaves?: FrameSaves;
   portal: Portal;
   fileManager: FileManager;
   excalidrawAPI: CollabProps["excalidrawAPI"];
@@ -232,7 +236,18 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     const unsubOnScrollChange = this.excalidrawAPI.onScrollChange(() =>
       throttledRelayUserViewportBounds(),
     );
+    const unsubChanges = this.excalidrawAPI.onIncrement((event) => {
+      if (
+        event.type === "durable" &&
+        this.portal.socketInitialized &&
+        this.frameSaves
+      ) {
+        this.frameSaves.record(Object.values(event.change.elements));
+      }
+    });
     this.onUmmount = () => {
+      unsubChanges();
+      this.frameSaves?.close();
       unsubOnUserFollow();
       unsubOnScrollChange();
     };
@@ -243,6 +258,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       isCollaborating: this.isCollaborating,
       onPointerUpdate: this.onPointerUpdate,
       startCollaboration: this.startCollaboration,
+      downloadDraft: () => this.frameSaves?.downloadConflicts(),
       saveNow: this.saveNow,
       syncElements: this.syncElements,
       fetchImageFilesFromStorage: this.fetchImageFilesFromStorage,
@@ -309,6 +325,13 @@ class Collab extends PureComponent<CollabProps, CollabState> {
   };
 
   private beforeUnload = withBatchedUpdates((event: BeforeUnloadEvent) => {
+    if (frameMode(this.portal.roomId)) {
+      if (this.frameSaves?.pending) {
+        preventUnload(event);
+        void this.frameSaves.flush();
+      }
+      return;
+    }
     const syncableElements = getSyncableElements(
       this.getSceneElementsIncludingDeleted(),
     );
@@ -333,6 +356,9 @@ class Collab extends PureComponent<CollabProps, CollabState> {
   });
 
   saveNow = async () => {
+    if (frameMode(this.portal.roomId)) {
+      return this.frameSaves?.flush() ?? false;
+    }
     const { socket } = this.portal;
     const canSave = () =>
       this.portal.isOpen() &&
@@ -362,6 +388,9 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     syncableElements: readonly SyncableExcalidrawElement[],
     force = false,
   ) => {
+    if (frameMode(this.portal.roomId)) {
+      return this.frameSaves?.flush() ?? false;
+    }
     const { socket } = this.portal;
     syncableElements = cloneJSON(syncableElements);
     try {
@@ -457,6 +486,8 @@ class Collab extends PureComponent<CollabProps, CollabState> {
 
   private destroySocketClient = (opts?: { isUnload: boolean }) => {
     this.lastBroadcastedOrReceivedSceneVersion = -1;
+    this.frameSaves?.close();
+    this.frameSaves = undefined;
     this.portal.close();
     clearRoomAccess(opts?.isUnload ? null : this.excalidrawAPI);
     this.fileManager.reset();
@@ -498,7 +529,30 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       })
       .map((element) => (element as InitializedExcalidrawImageElement).fileId);
 
-    return await this.fileManager.getFiles(unfetchedImages);
+    const frames = this.frameSaves;
+    const result = await this.fileManager.getFiles(unfetchedImages);
+    if (frames && frames === this.frameSaves && opts.forceFetchFiles) {
+      const missing = opts.elements.filter(
+        (e) =>
+          isInitializedImageElement(e) && result.erroredFiles.has(e.fileId),
+      );
+      const recovered = await frames.migrateImages(missing);
+      if (recovered.length && frames === this.frameSaves) {
+        const changes = new Map(recovered.map((e) => [e.id, e]));
+        for (const e of recovered) {
+          if (isInitializedImageElement(e)) {
+            result.erroredFiles.delete(e.fileId);
+          }
+        }
+        this.excalidrawAPI.updateScene({
+          elements: this.getSceneElementsIncludingDeleted().map(
+            (e) => changes.get(e.id) ?? e,
+          ),
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+    }
+    return result;
   };
 
   private decryptPayload = async (
@@ -565,7 +619,46 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       /* webpackChunkName: "socketIoClient" */ "socket.io-client"
     );
 
+    let loading = false;
+    const receiveLegacy = async (
+      elements: readonly OrderedExcalidrawElement[],
+    ) => {
+      const initial = await scenePromise;
+      const frames = this.frameSaves;
+      const access = appJotaiStore.get(roomAccessAtom);
+      if (
+        !frames ||
+        this.portal.roomId !== roomId ||
+        access?.roomId !== roomId ||
+        !access.canEdit
+      ) {
+        return;
+      }
+      // INIT can arrive before App has applied its initial render. Compare
+      // against both snapshots so that a stale peer cannot revive a deletion.
+      const newer = legacyChanges(
+        legacyChanges(elements, initial?.elements ?? []),
+        this.getSceneElementsIncludingDeleted(),
+      ).filter((e) => !frames.hasDraft(e.id));
+      if (!newer.length) {
+        return;
+      }
+      const merged = this._reconcileElements(
+        toBrandedType<readonly RemoteExcalidrawElement[]>(newer),
+      );
+      this.handleRemoteSceneUpdate(merged);
+      const incoming = new Map(newer.map((e) => [e.id, e.versionNonce]));
+      frames.record(
+        merged.filter(
+          (e) => incoming.has(e.id) && incoming.get(e.id) === e.versionNonce,
+        ),
+      );
+    };
     const fallbackInitializationHandler = () => {
+      if (loading) {
+        return;
+      }
+      loading = true;
       this.initializeRoom({
         roomLinkData: existingRoomLinkData,
         fetchScene: true,
@@ -638,6 +731,13 @@ class Collab extends PureComponent<CollabProps, CollabState> {
           case WS_SUBTYPES.INVALID_RESPONSE:
             return;
           case WS_SUBTYPES.INIT: {
+            if (frameMode(roomId)) {
+              fallbackInitializationHandler();
+              if (!decryptedData.payload.frameSaves) {
+                void receiveLegacy(decryptedData.payload.elements);
+              }
+              break;
+            }
             if (!this.portal.socketInitialized) {
               this.initializeRoom({ fetchScene: false });
               const remoteElements = toBrandedType<
@@ -655,6 +755,14 @@ class Collab extends PureComponent<CollabProps, CollabState> {
             break;
           }
           case WS_SUBTYPES.UPDATE:
+            if (
+              frameMode(roomId) &&
+              !decryptedData.payload.frameSaves &&
+              appJotaiStore.get(roomAccessAtom)?.canEdit
+            ) {
+              void receiveLegacy(decryptedData.payload.elements);
+              break;
+            }
             this.handleRemoteSceneUpdate(
               this._reconcileElements(
                 toBrandedType<readonly RemoteExcalidrawElement[]>(
@@ -734,11 +842,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       if (this.portal.socket) {
         this.portal.socket.off("first-in-room");
       }
-      const sceneData = await this.initializeRoom({
-        fetchScene: true,
-        roomLinkData: existingRoomLinkData,
-      });
-      scenePromise.resolve(sceneData);
+      fallbackInitializationHandler();
     });
 
     this.portal.socket.on(
@@ -777,10 +881,19 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       this.excalidrawAPI.resetScene();
 
       try {
+        const frames = frameMode(roomLinkData.roomId)
+          ? new FrameSaves(
+              this.portal,
+              roomLinkData.roomId,
+              roomLinkData.roomKey,
+            )
+          : undefined;
+        this.frameSaves = frames;
         const elements = await loadFromStorage(
           roomLinkData.roomId,
           roomLinkData.roomKey,
           this.portal.socket,
+          frames,
         );
         if (elements) {
           this.setLastBroadcastedOrReceivedSceneVersion(
@@ -795,6 +908,12 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       } catch (error: any) {
         // log the error and move on. other peers will sync us the scene.
         console.error(error);
+        if (frameMode(roomLinkData.roomId)) {
+          this.setErrorDialog("白板加载失败，请检查网络后重新打开。");
+          this.excalidrawAPI.updateScene({
+            appState: { viewModeEnabled: true },
+          });
+        }
       } finally {
         this.portal.socketInitialized = true;
       }
@@ -1017,7 +1136,9 @@ class Collab extends PureComponent<CollabProps, CollabState> {
 
   syncElements = (elements: readonly OrderedExcalidrawElement[]) => {
     this.broadcastElements(elements);
-    this.queueSaveToStorage();
+    if (!frameMode(this.portal.roomId)) {
+      this.queueSaveToStorage();
+    }
   };
 
   queueBroadcastAllElements = throttle(() => {

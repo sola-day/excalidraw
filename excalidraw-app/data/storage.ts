@@ -23,9 +23,11 @@ import type {
 
 import { roomKeyHeaders } from "../collab/roomAccess";
 
+import { decodeScene } from "./sceneParts";
 import { ApiError, apiFetch } from "./api";
 import { getSyncableElements } from "./syncable";
 
+import type { FrameSaves } from "../collab/frameSaves";
 import type Portal from "../collab/Portal";
 import type { Socket } from "socket.io-client";
 import type { SyncableExcalidrawElement } from "./syncable";
@@ -73,6 +75,8 @@ const base64ToBytes = (base64: string) => {
 
 /** a room scene as stored on the server (`iv` and `ciphertext` in base64) */
 type StoredScene = {
+  frameBase?: number;
+  parts?: Record<string, { iv: string; ciphertext: string; rev: number }>;
   sceneVersion: number;
   iv: string;
   ciphertext: string;
@@ -161,11 +165,11 @@ export const saveFilesToStorage = async ({
   return { savedFiles, erroredFiles };
 };
 
-const fetchStoredScene = async (
+export const fetchStoredScene = async (
   roomId: string,
 ): Promise<StoredScene | null> => {
   try {
-    const response = await apiFetch(roomScenePath(roomId));
+    const response = await apiFetch(`${roomScenePath(roomId)}?parts=1`);
     return (await response.json()) as StoredScene;
   } catch (error: any) {
     if (error instanceof ApiError && error.status === 404) {
@@ -213,7 +217,7 @@ export const saveToStorage = async (
     let elementsToStore: readonly SyncableExcalidrawElement[] = elements;
     if (prevStoredScene) {
       const prevStoredElements = getSyncableElements(
-        restoreElements(await decryptElements(prevStoredScene, roomKey), null),
+        restoreElements(await decodeScene(prevStoredScene, roomKey), null),
       );
       elementsToStore = getSyncableElements(
         reconcileElements(
@@ -274,15 +278,26 @@ export const loadFromStorage = async (
   roomId: string,
   roomKey: string,
   socket: Socket | null,
+  frames?: FrameSaves,
 ): Promise<readonly SyncableExcalidrawElement[] | null> => {
   const storedScene = await fetchStoredScene(roomId);
   if (!storedScene) {
+    if (frames) {
+      throw new Error("Missing frame snapshot");
+    }
     return null;
   }
+  const decoded = await decodeScene(storedScene, roomKey);
   const elements = getSyncableElements(
-    restoreElements(await decryptElements(storedScene, roomKey), null, {
-      deleteInvisibleElements: true,
-    }),
+    restoreElements(
+      frames
+        ? await frames.restore(decoded, storedScene.rev, storedScene.parts)
+        : decoded,
+      null,
+      {
+        deleteInvisibleElements: true,
+      },
+    ),
   );
 
   if (socket) {
