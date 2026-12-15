@@ -238,10 +238,15 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     const unsubChanges = this.excalidrawAPI.onIncrement((event) => {
       if (
         event.type === "durable" &&
+        "delta" in event &&
         this.portal.socketInitialized &&
         this.frameSaves
       ) {
-        this.frameSaves.record(Object.values(event.change.elements));
+        this.frameSaves.record(
+          Object.values(event.change.elements),
+          false,
+          event.delta.elements.updated,
+        );
       }
     });
     this.onUmmount = () => {

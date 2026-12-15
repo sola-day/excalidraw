@@ -52,7 +52,7 @@ const puts = [];
 const open = async () => {
   const page = await browser.newPage({ serviceWorkers: "block" });
   page.setDefaultTimeout(90000);
-  page.on("pageerror",e=>console.log(e.message.slice(0,100)));
+  page.on("pageerror", (e) => console.log(e.message.slice(0, 100)));
   page.on("request", (request) => {
     if (request.method() === "PUT") {
       puts.push(request);
@@ -117,11 +117,11 @@ try {
   await a.locator(".save-room-button").click();
   await a.getByText("已保存到云端", { exact: true }).waitFor();
   assert.deepEqual(await positions(await open()), { A: 142, B: 611 });
-  // Concurrent moves keep the committed position and archive the competing draft.
+  // A live edit to the same property wins only after the server accepts it.
   await edit(b, "A", 333);
-  await b.getByText("同一处已有更新，已留本机记录").waitFor();
-  assert.deepEqual(await positions(b), { A: 142, B: 611 });
-  assert.deepEqual(await positions(await open()), { A: 142, B: 611 });
+  await b.getByText("已保存到云端", { exact: true }).waitFor();
+  assert.deepEqual(await positions(b), { A: 333, B: 611 });
+  assert.deepEqual(await positions(await open()), { A: 333, B: 611 });
   await b.reload({ waitUntil: "domcontentloaded", timeout: 90000 });
   await ready(b);
   assert.equal(await b.locator(".save-room-button").innerText(), "保存到云端");
@@ -129,12 +129,45 @@ try {
   await b.getByText("本机编辑记录", { exact: true }).click();
   await b
     .getByRole("dialog", { name: "本机编辑记录" })
-    .getByText(/333/)
+    .getByText(/142/)
     .waitFor();
   await b.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await edit(b, "A", 401);
+  await b.getByText("已保存到云端", { exact: true }).waitFor();
+  assert.deepEqual(await positions(await open()), { A: 401, B: 611 });
+  // Another stale tab changes only the name. Preserve the latest position.
+  await a.evaluate(() => {
+    const api = window.collab.excalidrawAPI;
+    api.updateScene({
+      elements: api
+        .getSceneElementsIncludingDeleted()
+        .map((e) =>
+          e.id === "A"
+            ? {
+                ...e,
+                name: "renamed",
+                version: e.version + 1,
+                versionNonce: 777,
+              }
+            : e,
+        ),
+      captureUpdate: "IMMEDIATELY",
+    });
+  });
+  await a.getByText("已保存到云端", { exact: true }).waitFor();
+  const fresh = await open();
+  assert.deepEqual(await positions(fresh), { A: 401, B: 611 });
+  assert.equal(
+    await fresh.evaluate(
+      () =>
+        window.collab.excalidrawAPI.getSceneElements().find((e) => e.id === "A")
+          .name,
+    ),
+    "renamed",
+  );
   await edit(b, "B", 650);
   await b.getByText("已保存到云端", { exact: true }).waitFor();
-  assert.deepEqual(await positions(await open()), { A: 142, B: 650 });
+  assert.deepEqual(await positions(await open()), { A: 401, B: 650 });
   for (const req of puts) {
     assert.equal(req.url(), api + "/parts");
     assert.equal(Object.keys(req.postDataJSON().parts).length, 1);

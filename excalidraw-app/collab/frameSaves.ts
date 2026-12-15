@@ -34,6 +34,8 @@ export const frameMode = (id: string | null) =>
 export const frameStatus = atom("");
 type Draft = {
   recovery?: boolean;
+  fields?: string[];
+  archived?: boolean;
   before?: Element;
   element: Element;
   file?: BinaryFileData;
@@ -55,45 +57,60 @@ export const byFrame = (changes: Draft[]) => {
   return groups;
 };
 
-// Replay a local move on the latest element, or keep a remote move when
-// only its other properties were changed locally. Do not combine two moves,
-// deletions, bindings or text edits by guessing which writer was right.
-function mergeEdits(before: Element, local: Element, remote: Element) {
+// Replay only properties actually changed by this editor. Old drafts have
+// no operation mask, so only replay their unambiguous, disjoint changes.
+const metadata = new Set(["id", "type", "version", "versionNonce", "updated"]);
+const structural = new Set([
+  "frameId",
+  "groupIds",
+  "boundElements",
+  "containerId",
+  "startBinding",
+  "endBinding",
+  "fileId",
+  "isDeleted",
+  "index",
+  "status",
+]);
+function rebase(d: Draft, local: Element, remote: Element, live: boolean) {
+  const before = d.before;
   if (
+    !before ||
+    d.recovery !== false ||
+    before.id !== local.id ||
     before.isDeleted ||
     local.isDeleted ||
     remote.isDeleted ||
     before.type !== local.type ||
-    before.type !== remote.type
+    remote.type !== local.type ||
+    (before.frameId ?? null) !== (remote.frameId ?? null)
   )
     return;
-  const moveOnly = (next: Element) => {
-    if (next.x === before.x && next.y === before.y) return false;
-    const ignored = new Set(["x", "y", "version", "versionNonce", "updated"]);
-    return Object.keys({ ...before, ...next }).every(
-      (key) =>
-        ignored.has(key) ||
-        JSON.stringify(before[key as keyof Element]) ===
-          JSON.stringify(next[key as keyof Element]),
-    );
+  const keys = Object.keys({ ...before, ...local }) as (keyof Element)[];
+  const changed = (a: Element, b: Element, k: keyof Element) =>
+    JSON.stringify(a[k]) !== JSON.stringify(b[k]);
+  const fields = keys.filter(
+    (k) =>
+      !metadata.has(k) &&
+      (d.fields ? d.fields.includes(k) : changed(before, local, k)),
+  );
+  if (!fields.length || fields.some((k) => structural.has(k))) return;
+  const overlap = fields.some(
+    (k) => changed(before, remote, k) && changed(local, remote, k),
+  );
+  if (overlap && !(live && d.fields)) return;
+  const patch = Object.fromEntries(fields.map((k) => [k, local[k]]));
+  return {
+    element: newElementWith(remote, {
+      ...patch,
+      version: Math.max(local.version, remote.version) + 1,
+    }),
+    overlap,
   };
-  const stayed = (e: Element) => e.x === before.x && e.y === before.y;
-  const pair =
-    moveOnly(local) && stayed(remote)
-      ? ([local, remote] as const)
-      : moveOnly(remote) && stayed(local)
-      ? ([remote, local] as const)
-      : undefined;
-  if (!pair || local.frameId !== remote.frameId) return;
-  const [move, other] = pair;
-  return newElementWith(other, {
-    x: move.x,
-    y: move.y,
-    version: Math.max(local.version, remote.version) + 1,
-  });
 }
 
 export class FrameSaves {
+  private live = new WeakSet<Draft>();
   private dirty = new Map<string, Draft>();
   private revisions = new Map<string, number>();
   private writes = Promise.resolve();
@@ -196,7 +213,11 @@ export class FrameSaves {
     );
   }
 
-  record(elements: Element[], recovery = false) {
+  record(
+    elements: Element[],
+    recovery = false,
+    edits?: Record<string, { inserted: object; deleted: object }>,
+  ) {
     if (
       this.closed ||
       !elements.length ||
@@ -207,7 +228,18 @@ export class FrameSaves {
     }
     for (const element of elements) {
       const previous = this.dirty.get(element.id);
+      const edit = edits?.[element.id];
+      const fields = edit
+        ? [
+            ...new Set([
+              ...(previous?.fields ?? []),
+              ...Object.keys(edit.inserted),
+              ...Object.keys(edit.deleted),
+            ]),
+          ]
+        : undefined;
       const draft = {
+        fields,
         recovery,
         before: previous?.before ?? this.baseline.get(element.id),
         element: structuredClone(element),
@@ -218,6 +250,7 @@ export class FrameSaves {
         token: crypto.randomUUID(),
         rev: previous?.rev ?? this.revisions.get(element.id) ?? this.base,
       };
+      if (!recovery) this.live.add(draft);
       this.dirty.set(element.id, draft);
       this.persist(draft, previous);
     }
@@ -292,6 +325,10 @@ export class FrameSaves {
           ) {
             throw new Error("Invalid local draft");
           }
+          if (draft.archived) {
+            this.conflicts.set(token, draft);
+            continue;
+          }
           const el = draft.element;
           const remote = map.get(el.id);
           if (
@@ -312,7 +349,7 @@ export class FrameSaves {
               draft.before &&
               remote &&
               !this.dirty.has(el.id) &&
-              mergeEdits(draft.before, el, remote);
+              rebase(draft, el, remote, false)?.element;
             if (merged) {
               const next = {
                 ...draft,
@@ -369,7 +406,7 @@ export class FrameSaves {
     return [...map.values()];
   }
 
-  private async send(group: Draft[]) {
+  private async send(group: Draft[], canRetry = true): Promise<boolean> {
     const ids = new Set(group.map((d) => d.element.id));
     if (
       group.some(
@@ -465,6 +502,7 @@ export class FrameSaves {
       // already landed, real conflicts and unrelated edits. Retry only the last.
       const updates = new Map<string, Element>();
 
+      const retry: Draft[] = [];
       group = group.filter((d, index) => {
         const e = elements[index];
         const remote = latest.get(e.id);
@@ -481,9 +519,20 @@ export class FrameSaves {
           if (!remote || (this.localFailed && !d.recovery)) return false;
           this.baseline.set(e.id, structuredClone(remote));
           this.revisions.set(e.id, stored.rev);
-          const merged =
-            d.recovery === false && d.before && mergeEdits(d.before, e, remote);
+          const result = rebase(d, e, remote, this.live.has(d));
+          const merged = result?.element;
           if (merged) {
+            if (result.overlap) {
+              const copy: Draft = {
+                element: remote,
+                archived: true,
+                token: crypto.randomUUID(),
+                rev: stored.rev,
+              };
+              this.conflicts.set(copy.token, copy);
+              this.persist(copy);
+              this.publishHistory();
+            }
             const replacement = {
               ...d,
               token: crypto.randomUUID(),
@@ -491,7 +540,9 @@ export class FrameSaves {
               element: merged,
               rev: stored.rev,
             };
+            // A second collision gets another read, not a blind overwrite.
             this.dirty.set(e.id, replacement);
+            retry.push(replacement);
             this.persist(replacement, d);
             updates.set(e.id, merged);
             return false;
@@ -508,6 +559,16 @@ export class FrameSaves {
             .map((e) => updates.get(e.id) ?? e),
           captureUpdate: CaptureUpdateAction.NEVER,
         });
+      }
+      if (canRetry && retry.length === elements.length) {
+        await this.writes;
+        if (
+          retry.every((d) => this.dirty.get(d.element.id) === d) &&
+          !this.closed &&
+          !this.localFailed
+        )
+          return this.send(retry, false);
+        return false;
       }
       if (
         !group.length ||

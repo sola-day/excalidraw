@@ -334,3 +334,62 @@ it("does not replay missing files from pre-upgrade drafts as my new edits", asyn
     saves.close();
   }
 });
+
+it("saves fresh text after reopening an old conflict without reverting a peer's move", async () => {
+  const { saves, portal } = await setup();
+  try {
+    const base = { ...text, x: 10, text: "base", versionNonce: 1 };
+    const stale = { ...base, text: "old", versionNonce: 2 };
+    vi.mocked(entries).mockResolvedValueOnce([["old", {}]]);
+    vi.mocked(decryptData).mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({ token: "old", rev: 1, element: stale }),
+      ).buffer,
+    );
+    await saves.restore([base], 2, { text: { rev: 2 } });
+    expect(saves.pending).toBe(false);
+    const next = { ...base, text: "mine", version: 2, versionNonce: 3 };
+    const remote = {
+      ...base,
+      x: 88,
+      text: "theirs",
+      version: 3,
+      versionNonce: 4,
+    };
+    saves.record([next], false, {
+      text: { inserted: { text: "mine" }, deleted: { text: "base" } },
+    });
+    vi.mocked(apiFetch)
+      .mockRejectedValueOnce(new ApiError(409, "conflict", "conflict"))
+      .mockResolvedValueOnce(
+        Response.json({
+          iv: "",
+          ciphertext: "",
+          rev: 3,
+          frameBase: 1,
+          parts: { text: { iv: "", ciphertext: "", rev: 3 } },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ rev: 4 }));
+    vi.mocked(decryptData)
+      .mockResolvedValueOnce(new TextEncoder().encode("[]").buffer)
+      .mockResolvedValueOnce(
+        new TextEncoder().encode(JSON.stringify(remote)).buffer,
+      );
+    expect(await saves.flush()).toBe(true);
+    expect(portal.collab.excalidrawAPI.updateScene).toHaveBeenCalledWith(
+      expect.objectContaining({
+        elements: expect.arrayContaining([
+          expect.objectContaining({ id: "text", x: 88, text: "mine" }),
+        ]),
+      }),
+    );
+    expect(
+      JSON.parse(String(vi.mocked(apiFetch).mock.calls[2][1]?.body)).seen.text,
+    ).toBe(3);
+    expect(appJotaiStore.get(frameStatus)).toBe("已保存到云端");
+    expect(appJotaiStore.get(localHistory)).toHaveLength(2);
+  } finally {
+    saves.close();
+  }
+});
