@@ -51,6 +51,8 @@ const browser = await chromium.launch({
 const puts = [];
 const open = async () => {
   const page = await browser.newPage({ serviceWorkers: "block" });
+  page.setDefaultTimeout(90000);
+  page.on("pageerror",e=>console.log(e.message.slice(0,100)));
   page.on("request", (request) => {
     if (request.method() === "PUT") {
       puts.push(request);
@@ -102,7 +104,7 @@ try {
   await a.waitForFunction(() => window.collab.frameSaves.hasDraft("A"));
   await Promise.all([edit(a, "A", 142), edit(b, "B", 611)]);
   await Promise.all([
-    a.getByText("A 待重试", { exact: true }).waitFor(),
+    a.getByText("尚未保存，正在自动重试", { exact: true }).waitFor(),
     b.getByText("已保存到云端", { exact: true }).waitFor(),
   ]);
   const stored = await (await fetch(api + "/scene?parts=1")).json();
@@ -115,6 +117,24 @@ try {
   await a.locator(".save-room-button").click();
   await a.getByText("已保存到云端", { exact: true }).waitFor();
   assert.deepEqual(await positions(await open()), { A: 142, B: 611 });
+  // Concurrent moves keep the committed position and archive the competing draft.
+  await edit(b, "A", 333);
+  await b.getByText("同一处已有更新，已留本机记录").waitFor();
+  assert.deepEqual(await positions(b), { A: 142, B: 611 });
+  assert.deepEqual(await positions(await open()), { A: 142, B: 611 });
+  await b.reload({ waitUntil: "domcontentloaded", timeout: 90000 });
+  await ready(b);
+  assert.equal(await b.locator(".save-room-button").innerText(), "保存到云端");
+  await b.getByTestId("main-menu-trigger").click();
+  await b.getByText("本机编辑记录", { exact: true }).click();
+  await b
+    .getByRole("dialog", { name: "本机编辑记录" })
+    .getByText(/333/)
+    .waitFor();
+  await b.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await edit(b, "B", 650);
+  await b.getByText("已保存到云端", { exact: true }).waitFor();
+  assert.deepEqual(await positions(await open()), { A: 142, B: 650 });
   for (const req of puts) {
     assert.equal(req.url(), api + "/parts");
     assert.equal(Object.keys(req.postDataJSON().parts).length, 1);

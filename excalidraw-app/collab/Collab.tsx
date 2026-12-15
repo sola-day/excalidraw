@@ -125,7 +125,6 @@ export interface CollabAPI {
   onPointerUpdate: CollabInstance["onPointerUpdate"];
   startCollaboration: CollabInstance["startCollaboration"];
   stopCollaboration: CollabInstance["stopCollaboration"];
-  downloadDraft: () => void;
   saveNow: CollabInstance["saveNow"];
   syncElements: CollabInstance["syncElements"];
   fetchImageFilesFromStorage: CollabInstance["fetchImageFilesFromStorage"];
@@ -258,7 +257,6 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       isCollaborating: this.isCollaborating,
       onPointerUpdate: this.onPointerUpdate,
       startCollaboration: this.startCollaboration,
-      downloadDraft: () => this.frameSaves?.downloadConflicts(),
       saveNow: this.saveNow,
       syncElements: this.syncElements,
       fetchImageFilesFromStorage: this.fetchImageFilesFromStorage,
@@ -648,7 +646,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       );
       this.handleRemoteSceneUpdate(merged);
       const incoming = new Map(newer.map((e) => [e.id, e.versionNonce]));
-      frames.record(
+      frames.recover(
         merged.filter(
           (e) => incoming.has(e.id) && incoming.get(e.id) === e.versionNonce,
         ),

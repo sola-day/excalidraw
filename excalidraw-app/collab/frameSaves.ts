@@ -1,6 +1,7 @@
 import {
   isInitializedImageElement,
   getSceneVersion,
+  newElementWith,
 } from "@excalidraw/element";
 import {
   decryptData,
@@ -14,6 +15,7 @@ import type {
 } from "@excalidraw/element/types";
 import type { BinaryFileData } from "@excalidraw/excalidraw/types";
 
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { atom, appJotaiStore } from "../app-jotai";
 import { apiFetch, ApiError } from "../data/api";
 import { encodeParts, decodeScene } from "../data/sceneParts";
@@ -31,11 +33,15 @@ export const frameMode = (id: string | null) =>
 
 export const frameStatus = atom("");
 type Draft = {
+  recovery?: boolean;
+  before?: Element;
   element: Element;
   file?: BinaryFileData;
   rev: number;
   token: string;
 };
+export const localHistory = atom<Draft[]>([]);
+export const historyOpen = atom(false);
 type Local = Awaited<ReturnType<typeof encryptData>>;
 const frameId = (e: Element) => (e.type === "frame" ? e.id : e.frameId);
 export const byFrame = (changes: Draft[]) => {
@@ -49,11 +55,50 @@ export const byFrame = (changes: Draft[]) => {
   return groups;
 };
 
+// Replay a local move on the latest element, or keep a remote move when
+// only its other properties were changed locally. Do not combine two moves,
+// deletions, bindings or text edits by guessing which writer was right.
+function mergeEdits(before: Element, local: Element, remote: Element) {
+  if (
+    before.isDeleted ||
+    local.isDeleted ||
+    remote.isDeleted ||
+    before.type !== local.type ||
+    before.type !== remote.type
+  )
+    return;
+  const moveOnly = (next: Element) => {
+    if (next.x === before.x && next.y === before.y) return false;
+    const ignored = new Set(["x", "y", "version", "versionNonce", "updated"]);
+    return Object.keys({ ...before, ...next }).every(
+      (key) =>
+        ignored.has(key) ||
+        JSON.stringify(before[key as keyof Element]) ===
+          JSON.stringify(next[key as keyof Element]),
+    );
+  };
+  const stayed = (e: Element) => e.x === before.x && e.y === before.y;
+  const pair =
+    moveOnly(local) && stayed(remote)
+      ? ([local, remote] as const)
+      : moveOnly(remote) && stayed(local)
+      ? ([remote, local] as const)
+      : undefined;
+  if (!pair || local.frameId !== remote.frameId) return;
+  const [move, other] = pair;
+  return newElementWith(other, {
+    x: move.x,
+    y: move.y,
+    version: Math.max(local.version, remote.version) + 1,
+  });
+}
+
 export class FrameSaves {
   private dirty = new Map<string, Draft>();
   private revisions = new Map<string, number>();
   private writes = Promise.resolve();
   private timer?: number;
+  private recovering = false;
   private running?: Promise<boolean>;
   private closed = false;
   private store;
@@ -61,6 +106,7 @@ export class FrameSaves {
   private localFailed = false;
   private unreadable = false;
   private acknowledged = false;
+  private baseline = new Map<string, Element>();
   private conflicts = new Map<string, Draft>();
   private api;
   constructor(
@@ -79,19 +125,39 @@ export class FrameSaves {
     );
   }
 
+  private get personal() {
+    return [...this.dirty.values()].filter((d) => !d.recovery);
+  }
+
   get pending() {
-    return this.dirty.size > 0 || this.conflicts.size > 0;
+    return this.personal.length > 0 || this.unreadable;
+  }
+
+  // Never ask editors to resolve another device's stale draft. Conflicting
+  // records stay encrypted in IndexedDB and are excluded from normal retry.
+  private publishHistory() {
+    if (!this.closed)
+      appJotaiStore.set(
+        localHistory,
+        [...this.conflicts.values()]
+          .filter((d) => !d.recovery)
+          .sort((a, b) => b.element.updated - a.element.updated),
+      );
+  }
+
+  private archive(d: Draft) {
+    this.conflicts.set(d.token, d);
+    this.dirty.delete(d.element.id);
+    this.publishHistory();
   }
 
   private status(message: string) {
     if (!this.closed) {
       appJotaiStore.set(
         frameStatus,
-        this.conflicts.size
-          ? "有冲突，下载本地副本"
-          : this.unreadable
+        this.unreadable
           ? "有本地副本未恢复，请勿清缓存"
-          : this.localFailed && this.dirty.size
+          : this.localFailed && this.personal.length
           ? "本地备份失败，请勿刷新"
           : message,
       );
@@ -116,12 +182,21 @@ export class FrameSaves {
         });
       })
       .catch(() => {
-        this.localFailed = true;
-        this.status("");
+        if (!draft.recovery && this.dirty.get(draft.element.id) === draft) {
+          this.localFailed = true;
+          this.status("");
+        }
       });
   }
 
-  record(elements: Element[]) {
+  recover(elements: Element[]) {
+    this.record(
+      elements.filter((e) => !this.hasDraft(e.id)),
+      true,
+    );
+  }
+
+  record(elements: Element[], recovery = false) {
     if (
       this.closed ||
       !elements.length ||
@@ -133,6 +208,8 @@ export class FrameSaves {
     for (const element of elements) {
       const previous = this.dirty.get(element.id);
       const draft = {
+        recovery,
+        before: previous?.before ?? this.baseline.get(element.id),
         element: structuredClone(element),
         file:
           isInitializedImageElement(element) && !element.isDeleted
@@ -144,8 +221,10 @@ export class FrameSaves {
       this.dirty.set(element.id, draft);
       this.persist(draft, previous);
     }
-    this.acknowledged = false;
-    this.status("待上传");
+    if (!recovery) {
+      this.acknowledged = false;
+      this.status("待上传");
+    }
     this.schedule(1200);
   }
 
@@ -155,7 +234,7 @@ export class FrameSaves {
     }
     this.timer = window.setTimeout(() => {
       this.timer = undefined;
-      void this.flush();
+      void this.flush(false);
     }, delay);
   }
 
@@ -176,7 +255,7 @@ export class FrameSaves {
     ).filter((e) => !this.dirty.has(e.id));
     if (recovered.length) {
       this.api.addFiles(files);
-      this.record(recovered);
+      this.recover(recovered);
     }
     return recovered;
   }
@@ -191,6 +270,7 @@ export class FrameSaves {
     }
     this.base = rev;
     const map = new Map(elements.map((e) => [e.id, e]));
+    this.baseline = new Map(elements.map((e) => [e.id, structuredClone(e)]));
     const files: BinaryFileData[] = [];
     try {
       for (const [token, block] of await entries<string, Local>(this.store)) {
@@ -227,6 +307,38 @@ export class FrameSaves {
             (remote && remote.version >= el.version) ||
             parts[el.id]?.rev > draft.rev
           ) {
+            const merged =
+              draft.recovery === false &&
+              draft.before &&
+              remote &&
+              !this.dirty.has(el.id) &&
+              mergeEdits(draft.before, el, remote);
+            if (merged) {
+              const next = {
+                ...draft,
+                token: crypto.randomUUID(),
+                before: remote,
+                element: merged,
+                rev,
+              };
+              this.persist(next, draft);
+              this.dirty.set(el.id, next);
+              map.set(el.id, merged);
+              if (draft.file) files.push(draft.file);
+              continue;
+            }
+            this.conflicts.set(token, draft);
+            continue;
+          }
+          // The previous client did not distinguish repairs from edits. Never
+          // attach its missing images to the current user's save transaction.
+          if (
+            draft.recovery === undefined &&
+            isInitializedImageElement(el) &&
+            !el.isDeleted &&
+            el.status !== "saved" &&
+            !draft.file
+          ) {
             this.conflicts.set(token, draft);
             continue;
           }
@@ -246,13 +358,14 @@ export class FrameSaves {
     } catch {
       this.unreadable = true;
     }
+    this.publishHistory();
     if (this.unreadable) {
       this.status("");
     }
     if (this.pending) {
-      this.status("已恢复，待上传");
-      this.schedule(2000);
+      this.status(this.personal.length ? "已恢复，待上传" : "");
     }
+    if (this.dirty.size) this.schedule(2000);
     return [...map.values()];
   }
 
@@ -266,7 +379,7 @@ export class FrameSaves {
           d.element.status !== "saved",
       )
     ) {
-      await this.portal.uploadFiles(ids);
+      await this.portal.uploadFiles(ids, !!group[0].recovery);
     }
     if (
       this.closed ||
@@ -334,14 +447,24 @@ export class FrameSaves {
       }
       // A previous acknowledgement may have been lost. Compare the actual encrypted snapshot.
       const stored = await fetchStoredScene(this.room);
-      if (!stored) {
+      if (
+        !stored ||
+        this.closed ||
+        !Number.isSafeInteger(stored.rev) ||
+        stored.rev < this.base
+      ) {
         return false;
       }
       const latest = new Map(
         (await decodeScene(stored, this.key)).map((e) => [e.id, e]),
       );
+      // Never replace the visible local edit until its backup is durable.
+      await this.writes;
+      if (this.closed) return false;
       // A failed atomic write may contain a mixture of changes that
       // already landed, real conflicts and unrelated edits. Retry only the last.
+      const updates = new Map<string, Element>();
+
       group = group.filter((d, index) => {
         const e = elements[index];
         const remote = latest.get(e.id);
@@ -355,11 +478,37 @@ export class FrameSaves {
         const changedAt =
           stored.parts?.[e.id]?.rev ?? stored.frameBase ?? stored.rev;
         if (changedAt > d.rev && this.dirty.get(e.id) === d) {
-          this.conflicts.set(d.token, d);
-          this.dirty.delete(e.id);
+          if (!remote || (this.localFailed && !d.recovery)) return false;
+          this.baseline.set(e.id, structuredClone(remote));
+          this.revisions.set(e.id, stored.rev);
+          const merged =
+            d.recovery === false && d.before && mergeEdits(d.before, e, remote);
+          if (merged) {
+            const replacement = {
+              ...d,
+              token: crypto.randomUUID(),
+              before: remote,
+              element: merged,
+              rev: stored.rev,
+            };
+            this.dirty.set(e.id, replacement);
+            this.persist(replacement, d);
+            updates.set(e.id, merged);
+            return false;
+          }
+          updates.set(e.id, remote);
+          this.archive(d);
         }
         return false;
       });
+      if (updates.size && !this.closed) {
+        this.api.updateScene({
+          elements: this.api
+            .getSceneElementsIncludingDeleted()
+            .map((e) => updates.get(e.id) ?? e),
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
       if (
         !group.length ||
         !Number.isSafeInteger(stored.rev) ||
@@ -371,55 +520,71 @@ export class FrameSaves {
     }
     for (const d of group) {
       this.revisions.set(d.element.id, rev);
+      this.baseline.set(d.element.id, d.element);
       const newer = this.dirty.get(d.element.id);
       if (newer === d) {
         this.dirty.delete(d.element.id);
         this.writes = this.writes
           .then(() => del(d.token, this.store))
           .catch(() => {
-            this.localFailed = true;
+            if (!d.recovery) this.localFailed = true;
           });
       } else if (newer) {
         newer.rev = rev;
+        newer.before = d.element;
         this.persist(newer);
       }
     }
     return group.length === elements.length;
   }
 
-  flush(): Promise<boolean> {
+  // Background repairs must never hold up a personal acknowledgement, even in the same frame.
+  private flushRecovery() {
+    if (this.recovering || this.closed) return;
+    const repairs = [...this.dirty.values()].filter((d) => d.recovery);
+    if (!repairs.length) return;
+    this.recovering = true;
+    void Promise.all(
+      [...byFrame(repairs).values()].map((group) =>
+        this.send(group).catch(() => false),
+      ),
+    ).finally(() => {
+      this.recovering = false;
+      if (!this.closed && [...this.dirty.values()].some((d) => d.recovery))
+        this.schedule(5000);
+    });
+  }
+
+  flush(manual = true): Promise<boolean> {
     if (this.running) {
       return this.running;
     }
     window.clearTimeout(this.timer);
     this.timer = undefined;
-    if (!this.dirty.size) {
-      if (!this.acknowledged) {
+    this.flushRecovery();
+    if (!this.personal.length) {
+      if (manual && !this.acknowledged) {
         this.status("没有待上传的修改");
       }
       return Promise.resolve(!this.pending && !this.unreadable);
     }
     this.status("保存中…");
-    const names = new Map(
-      this.api
-        .getSceneElementsIncludingDeleted()
-        .filter((e) => e.type === "frame")
-        .map((e) => [e.id, e.name]),
-    );
-    const groups = byFrame([...this.dirty.values()]);
+    const batch = this.personal;
+    const groups = byFrame(batch);
     this.running = Promise.all(
-      [...groups].map(async ([id, group]) => {
-        const ok = await this.send(group).catch(() => false);
-        return ok ? null : id ? names.get(id) || "未命名画框" : "框外内容";
-      }),
+      [...groups.values()].map((group) => this.send(group).catch(() => false)),
     )
       .then((results) => {
-        const failed = results.filter(Boolean);
-        this.acknowledged = !this.pending && !this.unreadable;
+        const failed = results.filter((ok) => !ok);
+        const archived = batch.some((d) => this.conflicts.has(d.token));
+        this.acknowledged =
+          !archived && !this.personal.length && !this.unreadable;
         this.status(
-          failed.length
-            ? `${failed.join("、")} 待重试`
-            : this.pending
+          archived
+            ? "同一处已有更新，已留本机记录"
+            : failed.length && this.personal.length
+            ? "尚未保存，正在自动重试"
+            : this.personal.length
             ? "待上传"
             : "已保存到云端",
         );
@@ -427,36 +592,19 @@ export class FrameSaves {
       })
       .finally(() => {
         this.running = undefined;
-        if (this.dirty.size) {
+        if (!this.closed && this.personal.length) {
           this.schedule(5000);
         }
       });
     return this.running;
   }
 
-  downloadConflicts() {
-    const drafts = [...this.conflicts.values()];
-    const data = {
-      type: "excalidraw",
-      version: 2,
-      source: location.origin,
-      elements: drafts.map((d) => d.element),
-      files: Object.fromEntries(
-        drafts.flatMap((d) => (d.file ? [[d.file.id, d.file]] : [])),
-      ),
-    };
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([JSON.stringify(data)], { type: "application/json" }),
-    );
-    a.download = "本地修改.excalidraw";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
-
   close() {
     this.closed = true;
     window.clearTimeout(this.timer);
+
+    appJotaiStore.set(historyOpen, false);
+    appJotaiStore.set(localHistory, []);
     appJotaiStore.set(frameStatus, "");
   }
 }

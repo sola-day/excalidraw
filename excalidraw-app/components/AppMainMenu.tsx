@@ -28,6 +28,7 @@ import {
 } from "../cloud/CloudDrawings";
 
 import { roomBackupsDialogOpenAtom } from "../collab/RoomBackupsDialog";
+import { localHistory, historyOpen } from "../collab/frameSaves";
 import { roomAccessAtom, setRoomLocked } from "../collab/roomAccess";
 
 import { saveDebugState } from "./DebugCanvas";
@@ -49,6 +50,8 @@ export const AppMainMenu: React.FC<{
   const setCloudDialogOpen = useSetAtom(cloudDialogOpenAtom);
   const roomAccess = useAtomValue(roomAccessAtom);
   const setRoomBackupsOpen = useSetAtom(roomBackupsDialogOpenAtom);
+  const history = useAtomValue(localHistory);
+  const showHistory = useSetAtom(historyOpen);
   const isRoomHost = props.isCollaborating && roomAccess?.role === "host";
 
   const hostItems = isRoomHost && roomAccess && (
@@ -132,6 +135,11 @@ export const AppMainMenu: React.FC<{
   return (
     <MainMenu>
       {hostItems}
+      {props.isCollaborating && roomAccess?.canEdit && history.length > 0 && (
+        <MainMenu.Item icon={historyIcon} onSelect={() => showHistory(true)}>
+          本机编辑记录
+        </MainMenu.Item>
+      )}
       <MainMenu.Item icon={PlusIcon} onSelect={onNewCanvas}>
         新建画布
       </MainMenu.Item>
