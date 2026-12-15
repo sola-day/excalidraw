@@ -166,7 +166,12 @@ it("recovers unaffected drafts after an unreadable IndexedDB record", async () =
       .mockRejectedValueOnce(new Error("bad block"))
       .mockResolvedValueOnce(
         new TextEncoder().encode(
-          JSON.stringify({ token: "good", rev: 1, element: text }),
+          JSON.stringify({
+            token: "good",
+            recovery: false,
+            rev: 1,
+            element: text,
+          }),
         ).buffer,
       );
     const loaded = await saves.restore([], 1);
@@ -390,6 +395,39 @@ it("saves fresh text after reopening an old conflict without reverting a peer's 
     expect(appJotaiStore.get(frameStatus)).toBe("已保存到云端");
     expect(appJotaiStore.get(localHistory)).toHaveLength(2);
   } finally {
+    saves.close();
+  }
+});
+
+it("does not let an unmarked pre-upgrade upload failure mask my new edit in the same frame", async () => {
+  const { saves } = await setup();
+  try {
+    const old = { ...text, id: "prior", version: 2 };
+    vi.mocked(entries).mockResolvedValueOnce([["legacy", {}]]);
+    vi.mocked(decryptData).mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({ token: "legacy", element: old, rev: 1 }),
+      ).buffer,
+    );
+    vi.mocked(apiFetch).mockImplementation(async (_url, opts) => {
+      const parts = JSON.parse(String(opts?.body)).parts;
+      if (parts.prior) throw new ApiError(503, "offline", "offline");
+      return Response.json({ rev: 2 });
+    });
+    await saves.restore(elements, 1);
+    await saves.flush(false);
+    expect(appJotaiStore.get(frameStatus)).toBe("");
+    expect(saves.hasDraft("prior")).toBe(true);
+    saves.record([text]);
+    expect(await saves.flush()).toBe(true);
+    expect(appJotaiStore.get(frameStatus)).toBe("已保存到云端");
+    expect(saves.hasDraft("prior")).toBe(true);
+    expect(
+      appJotaiStore.get(localHistory).some((d) => d.token === "legacy"),
+    ).toBe(true);
+    expect(saves.hasDraft("text")).toBe(false);
+  } finally {
+    vi.mocked(apiFetch).mockReset();
     saves.close();
   }
 });

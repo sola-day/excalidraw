@@ -143,7 +143,9 @@ export class FrameSaves {
   }
 
   private get personal() {
-    return [...this.dirty.values()].filter((d) => !d.recovery);
+    // Only the current format explicitly marks personal edits. Pre-upgrade
+    // drafts may be other editors' repairs; retry them outside this indicator.
+    return [...this.dirty.values()].filter((d) => d.recovery === false);
   }
 
   get pending() {
@@ -156,7 +158,10 @@ export class FrameSaves {
     if (!this.closed)
       appJotaiStore.set(
         localHistory,
-        [...this.conflicts.values()]
+        [
+          ...this.conflicts.values(),
+          ...[...this.dirty.values()].filter((d) => d.recovery === undefined),
+        ]
           .filter((d) => !d.recovery)
           .sort((a, b) => b.element.updated - a.element.updated),
       );
@@ -252,6 +257,7 @@ export class FrameSaves {
       };
       if (!recovery) this.live.add(draft);
       this.dirty.set(element.id, draft);
+      if (previous && previous.recovery === undefined) this.publishHistory();
       this.persist(draft, previous);
     }
     if (!recovery) {
@@ -416,7 +422,7 @@ export class FrameSaves {
           d.element.status !== "saved",
       )
     ) {
-      await this.portal.uploadFiles(ids, !!group[0].recovery);
+      await this.portal.uploadFiles(ids, group[0].recovery !== false);
     }
     if (
       this.closed ||
@@ -588,7 +594,7 @@ export class FrameSaves {
         this.writes = this.writes
           .then(() => del(d.token, this.store))
           .catch(() => {
-            if (!d.recovery) this.localFailed = true;
+            if (d.recovery === false) this.localFailed = true;
           });
       } else if (newer) {
         newer.rev = rev;
@@ -602,7 +608,9 @@ export class FrameSaves {
   // Background repairs must never hold up a personal acknowledgement, even in the same frame.
   private flushRecovery() {
     if (this.recovering || this.closed) return;
-    const repairs = [...this.dirty.values()].filter((d) => d.recovery);
+    const repairs = [...this.dirty.values()].filter(
+      (d) => d.recovery !== false,
+    );
     if (!repairs.length) return;
     this.recovering = true;
     void Promise.all(
@@ -611,7 +619,11 @@ export class FrameSaves {
       ),
     ).finally(() => {
       this.recovering = false;
-      if (!this.closed && [...this.dirty.values()].some((d) => d.recovery))
+      this.publishHistory();
+      if (
+        !this.closed &&
+        [...this.dirty.values()].some((d) => d.recovery !== false)
+      )
         this.schedule(5000);
     });
   }
@@ -625,7 +637,7 @@ export class FrameSaves {
     this.flushRecovery();
     if (!this.personal.length) {
       if (manual && !this.acknowledged) {
-        this.status("没有待上传的修改");
+        this.status("本次没有待上传的修改");
       }
       return Promise.resolve(!this.pending && !this.unreadable);
     }
