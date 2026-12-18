@@ -412,7 +412,40 @@ export class FrameSaves {
     return [...map.values()];
   }
 
+  // A failed download is cached by FileManager. Explicitly read and decrypt
+  // the file again before trusting its status, even if it is already tracked.
+  async recheckImages(elements: readonly ExcalidrawElement[]) {
+    const ids = elements.flatMap((e) =>
+      isInitializedImageElement(e) && !e.isDeleted && e.status === "error"
+        ? [e.fileId]
+        : [],
+    );
+    if (this.closed || !ids.length) return;
+    const result = await this.portal.collab.fileManager
+      .getFiles([...new Set(ids)])
+      .catch(() => null);
+    if (this.closed || !result?.loadedFiles.length) return;
+    const verified = new Set(result.loadedFiles.map((f) => f.id));
+    this.api.addFiles(result.loadedFiles);
+    const current = this.api.getSceneElementsIncludingDeleted();
+    const next = current.map((e) =>
+      isInitializedImageElement(e) &&
+      !e.isDeleted &&
+      e.status === "error" &&
+      verified.has(e.fileId)
+        ? newElementWith(e, { status: "saved" })
+        : e,
+    );
+    if (next.some((e, i) => e !== current[i]))
+      this.api.updateScene({
+        elements: next,
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+  }
+
   private async send(group: Draft[], canRetry = true): Promise<boolean> {
+    await this.recheckImages(group.map((d) => d.element));
+    if (this.closed) return false;
     const ids = new Set(group.map((d) => d.element.id));
     if (
       group.some(
@@ -423,6 +456,16 @@ export class FrameSaves {
       )
     ) {
       await this.portal.uploadFiles(ids, group[0].recovery !== false);
+      // An upload may have repaired a missing file without clearing "error".
+      const remaining = this.api
+        .getSceneElementsIncludingDeleted()
+        .filter(
+          (e) =>
+            ids.has(e.id) &&
+            isInitializedImageElement(e) &&
+            this.api.getFiles()[e.fileId],
+        );
+      await this.recheckImages(remaining);
     }
     if (
       this.closed ||

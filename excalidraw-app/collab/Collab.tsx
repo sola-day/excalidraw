@@ -360,7 +360,14 @@ class Collab extends PureComponent<CollabProps, CollabState> {
 
   saveNow = async () => {
     if (frameMode(this.portal.roomId)) {
-      return this.frameSaves?.flush() ?? false;
+      const frames = this.frameSaves;
+      if (!frames) return false;
+      await frames.recheckImages(
+        this.getSceneElementsIncludingDeleted().filter(
+          (e) => !frames.hasDraft(e.id),
+        ),
+      );
+      return frames === this.frameSaves && frames.flush();
     }
     const { socket } = this.portal;
     const canSave = () =>

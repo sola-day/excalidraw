@@ -431,3 +431,37 @@ it("does not let an unmarked pre-upgrade upload failure mask my new edit in the 
     saves.close();
   }
 });
+
+it.each([true, false])(
+  "checks failed images before saving (available=%s)",
+  async (available) => {
+    const { saves, portal } = await setup();
+    const broken = { ...image, status: "error" } as OrderedExcalidrawElement;
+    let scene = [broken];
+    const api = portal.collab.excalidrawAPI;
+    Object.assign(api, {
+      getSceneElementsIncludingDeleted: () => scene,
+      addFiles: vi.fn(),
+      updateScene: ({ elements }: { elements: typeof scene }) => {
+        scene = elements;
+      },
+    });
+    const getFiles = vi.fn(async () => ({
+      loadedFiles: available
+        ? [{ id: "file", dataURL: "data:image/png;base64,QQ==" }]
+        : [],
+    }));
+    Object.assign(portal.collab, { fileManager: { getFiles } });
+    try {
+      saves.record([broken]);
+      expect(await saves.flush()).toBe(available);
+      expect(getFiles).toHaveBeenCalledWith(["file"]);
+      expect((scene[0] as typeof broken & { status: string }).status).toBe(
+        available ? "saved" : "error",
+      );
+      expect(apiFetch).toHaveBeenCalledTimes(available ? 1 : 0);
+    } finally {
+      saves.close();
+    }
+  },
+);
