@@ -88,6 +88,7 @@ import { resetBrowserStateVersions } from "../data/tabSync";
 
 import { getSyncableElements } from "../data/syncable";
 
+import { RoomPreviews, readPreviews } from "./roomPreviews";
 import { FrameSaves, frameMode } from "./frameSaves";
 import { legacyChanges } from "./legacyRoom";
 import { clearRoomAccess, roomAccessAtom } from "./roomAccess";
@@ -125,6 +126,7 @@ export interface CollabAPI {
   onPointerUpdate: CollabInstance["onPointerUpdate"];
   startCollaboration: CollabInstance["startCollaboration"];
   stopCollaboration: CollabInstance["stopCollaboration"];
+  ensureOriginals: CollabInstance["ensureOriginals"];
   saveNow: CollabInstance["saveNow"];
   syncElements: CollabInstance["syncElements"];
   fetchImageFilesFromStorage: CollabInstance["fetchImageFilesFromStorage"];
@@ -141,6 +143,18 @@ interface CollabProps {
 
 class Collab extends PureComponent<CollabProps, CollabState> {
   frameSaves?: FrameSaves;
+  private previews?: RoomPreviews;
+  ensureOriginals = (elements: readonly ExcalidrawElement[]) =>
+    this.previews &&
+    elements.some(
+      (e) =>
+        !e.isDeleted &&
+        isInitializedImageElement(e) &&
+        e.status === "saved" &&
+        !this.excalidrawAPI.getFiles()[e.fileId],
+    )
+      ? this.previews.ensure(elements, true)
+      : undefined;
   portal: Portal;
   fileManager: FileManager;
   excalidrawAPI: CollabProps["excalidrawAPI"];
@@ -232,9 +246,18 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     const throttledRelayUserViewportBounds = throttleRAF(
       this.relayVisibleSceneBounds,
     );
-    const unsubOnScrollChange = this.excalidrawAPI.onScrollChange(() =>
-      throttledRelayUserViewportBounds(),
-    );
+    const unsubOnScrollChange = this.excalidrawAPI.onScrollChange(() => {
+      throttledRelayUserViewportBounds();
+      this.previews?.schedule();
+    });
+    let selection = this.excalidrawAPI.getAppState().selectedElementIds;
+    const unsubSelection = this.excalidrawAPI.onChange((_, state) => {
+      if (selection !== state.selectedElementIds) {
+        selection = state.selectedElementIds;
+        if (this.previews && Object.keys(selection).length)
+          this.previews.schedule();
+      }
+    });
     const unsubChanges = this.excalidrawAPI.onIncrement((event) => {
       if (
         event.type === "durable" &&
@@ -251,6 +274,8 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     });
     this.onUmmount = () => {
       unsubChanges();
+      unsubSelection();
+      this.previews?.close();
       this.frameSaves?.close();
       unsubOnUserFollow();
       unsubOnScrollChange();
@@ -263,6 +288,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       onPointerUpdate: this.onPointerUpdate,
       startCollaboration: this.startCollaboration,
       saveNow: this.saveNow,
+      ensureOriginals: this.ensureOriginals,
       syncElements: this.syncElements,
       fetchImageFilesFromStorage: this.fetchImageFilesFromStorage,
       stopCollaboration: this.stopCollaboration,
@@ -446,7 +472,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     }
   };
 
-  stopCollaboration = (keepRemoteState = true) => {
+  stopCollaboration = async (keepRemoteState = true) => {
     this.queueBroadcastAllElements.cancel();
     this.queueSaveToStorage.cancel();
     this.loadImageFiles.cancel();
@@ -469,6 +495,16 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       LocalData.fileStorage.reset();
       this.destroySocketClient();
     } else if (window.confirm(t("alerts.collabStopOverridePrompt"))) {
+      if (this.previews) {
+        const current = this.previews;
+        try {
+          await current.ensure(this.excalidrawAPI.getSceneElements(), true);
+        } catch {
+          this.setErrorDialog("原图加载失败，请重试");
+          return;
+        }
+        if (current !== this.previews) return;
+      }
       // hack to ensure that we prefer we disregard any new browser state
       // that could have been saved in other tabs while we were collaborating
       resetBrowserStateVersions();
@@ -498,6 +534,8 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     this.lastBroadcastedOrReceivedSceneVersion = -1;
     this.frameSaves?.close();
     this.frameSaves = undefined;
+    this.previews?.close();
+    this.previews = undefined;
     this.portal.close();
     clearRoomAccess(opts?.isUnload ? null : this.excalidrawAPI);
     this.fileManager.reset();
@@ -540,7 +578,10 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       .map((element) => (element as InitializedExcalidrawImageElement).fileId);
 
     const frames = this.frameSaves;
-    const result = await this.fileManager.getFiles(unfetchedImages);
+    const ids = this.previews
+      ? await this.previews.originalsOnly(unfetchedImages, opts.elements)
+      : unfetchedImages;
+    const result = await this.fileManager.getFiles(ids);
     if (frames && frames === this.frameSaves && opts.forceFetchFiles) {
       const missing = opts.elements.filter(
         (e) =>
@@ -906,6 +947,19 @@ class Collab extends PureComponent<CollabProps, CollabState> {
           frames,
         );
         if (elements) {
+          if (
+            frames &&
+            frames === this.frameSaves &&
+            import.meta.env.VITE_APP_ROOM_PREVIEWS === "true"
+          ) {
+            this.previews?.close();
+            this.previews = new RoomPreviews(
+              this.excalidrawAPI,
+              this.fileManager,
+              readPreviews(roomLinkData.roomId, roomLinkData.roomKey),
+              elements,
+            );
+          }
           this.setLastBroadcastedOrReceivedSceneVersion(
             getSceneVersion(elements),
           );

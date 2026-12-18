@@ -739,6 +739,7 @@ class App extends React.Component<AppProps, AppState> {
       mutateElement: this.mutateElement,
       updateLibrary: this.library.updateLibrary,
       addFiles: this.addFiles,
+      showImagePreviews: this.showImagePreviews,
       resetScene: this.resetScene,
       getSceneElementsIncludingDeleted: this.getSceneElementsIncludingDeleted,
       getSceneElementsMapIncludingDeleted:
@@ -4843,6 +4844,35 @@ class App extends React.Component<AppProps, AppState> {
    * adds supplied files to existing files in the appState.
    * NOTE if file already exists in editor state, the file data is not updated
    * */
+  // Only populate the renderer. addFiles invalidates these entries when the
+  // full file arrives. Never let a late thumbnail replace a decoded original.
+  private showImagePreviews: ExcalidrawImperativeAPI["showImagePreviews"] =
+    async (urls, active) => {
+      const shown = new Set<FileId>();
+      await Promise.all(
+        [...urls].map(async ([id, src]) => {
+          const image = this.renderEnvironment.createImage();
+          image.src = src;
+          try {
+            await image.decode();
+          } catch {
+            return;
+          }
+          if (!active() || this.files[id] || this.imageCache.has(id)) return;
+          this.imageCache.set(id, { image, mimeType: MIME_TYPES.webp });
+          shown.add(id);
+        }),
+      );
+      if (active() && shown.size) {
+        for (const e of this.scene.getNonDeletedElements()) {
+          if (isInitializedImageElement(e) && shown.has(e.fileId))
+            ShapeCache.delete(e);
+        }
+        this.scene.triggerUpdate();
+      }
+      return [...shown];
+    };
+
   public addFiles: ExcalidrawImperativeAPI["addFiles"] = withBatchedUpdates(
     (files) => {
       const { addedFiles } = this.addMissingFiles(files);

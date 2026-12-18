@@ -33,7 +33,9 @@ export const actionCopy = register<ClipboardEvent | null>({
     });
 
     try {
-      await copyToClipboard(elementsToCopy, app.files, event);
+      const wait = app.props.ensureOriginals?.(elementsToCopy);
+      if (wait) await wait;
+      await copyToClipboard(elementsToCopy, app.files, wait ? null : event);
     } catch (error: any) {
       return {
         captureUpdate: CaptureUpdateAction.EVENTUALLY,
@@ -114,8 +116,16 @@ export const actionCut = register<ClipboardEvent | null>({
   label: "labels.cut",
   icon: cutIcon,
   trackEvent: { category: "element" },
-  perform: (elements, appState, event, app) => {
-    actionCopy.perform(elements, appState, event, app);
+  perform: async (elements, appState, event, app) => {
+    const before = app.scene.getElementsIncludingDeleted();
+    const copied = await actionCopy.perform(elements, appState, event, app);
+    if (
+      !copied ||
+      copied.appState?.errorMessage ||
+      app.scene.getElementsIncludingDeleted() !== before ||
+      app.state.selectedElementIds !== appState.selectedElementIds
+    )
+      return copied;
     // the cut frame's children are on the clipboard with it, so go with it
     return actionDeleteSelected.perform(
       elements,
@@ -146,6 +156,7 @@ export const actionCopyAsSvg = register({
     );
 
     try {
+      await app.props.ensureOriginals?.(exportedElements);
       await exportCanvas(
         "clipboard-svg",
         exportedElements,
@@ -219,6 +230,7 @@ export const actionCopyAsPng = register({
       true,
     );
     try {
+      await app.props.ensureOriginals?.(exportedElements);
       await exportCanvas("clipboard", exportedElements, appState, app.files, {
         exportingFrame,
         name: app.getName(),

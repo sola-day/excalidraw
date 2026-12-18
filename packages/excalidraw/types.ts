@@ -23,6 +23,7 @@ import type {
   ExcalidrawFrameLikeElement,
   OrderedExcalidrawElement,
   ExcalidrawTextElement,
+  FileId,
   StrokeVariability,
 } from "@excalidraw/element/types";
 
@@ -887,6 +888,10 @@ export type UIControl =
   | keyof Extract<UIConfig, { disabled: unknown }>["disabled"];
 
 export interface ExcalidrawProps {
+  /** Resolve display-only previews to original files before copying or exporting. */
+  ensureOriginals?: (
+    elements: readonly ExcalidrawElement[],
+  ) => Promise<void> | undefined;
   className?: string;
   /**
    * Document that owns Excalidraw's mounted DOM.
@@ -1534,6 +1539,10 @@ export interface ExcalidrawImperativeAPI {
   registerAction: (action: Action) => void;
   refresh: InstanceType<typeof App>["refresh"];
   setToast: InstanceType<typeof App>["setToast"];
+  showImagePreviews: (
+    urls: Map<FileId, string>,
+    active: () => boolean,
+  ) => Promise<FileId[]>;
   addFiles: (data: BinaryFileData[]) => void;
   id: string;
   setActiveTool: InstanceType<typeof App>["setActiveTool"];

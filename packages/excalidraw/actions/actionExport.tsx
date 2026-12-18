@@ -195,7 +195,13 @@ function prepareDataForJSONExport(
   const abortController = new AbortController();
   const signal = abortController.signal;
 
-  const dataPromise = new Promise<JSONExportData>(async (resolve) => {
+  const dataPromise = new Promise<JSONExportData>(async (resolve, reject) => {
+    try {
+      await app.props.ensureOriginals?.(elements);
+    } catch (error) {
+      reject(error);
+      return;
+    }
     try {
       if (app.props.onExport) {
         await handleOnExportResult(
@@ -316,6 +322,9 @@ export const actionSaveToActiveFile = register({
         captureUpdate: CaptureUpdateAction.NEVER,
         appState: {
           toast: null,
+          ...(app.props.ensureOriginals && error?.name !== "AbortError"
+            ? { errorMessage: error?.message }
+            : {}),
         },
       };
     } finally {
@@ -367,6 +376,9 @@ export const actionSaveFileToDisk = register({
         captureUpdate: CaptureUpdateAction.NEVER,
         appState: {
           toast: null,
+          ...(app.props.ensureOriginals && error?.name !== "AbortError"
+            ? { errorMessage: error?.message }
+            : {}),
         },
       };
     } finally {

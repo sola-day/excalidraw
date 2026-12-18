@@ -33,3 +33,25 @@ Run node scripts/test-legacy-room.mjs against a fresh database with the same loc
 2. Upgrade the API before the client. Confirm that existing encrypted snapshots still load. Configure the target room only. Keep both the old and new static assets available. Allow active editors to finish outstanding requests before enabling partial saves.
 3. On refresh the client reads both formats, overlays any newer changes, recovers room-scoped drafts and checks old file references. Check the room in a fresh browser and verify the next automatic backup includes all parts. Do not replace the original snapshot with an empty board on startup failure.
 4. If the client needs to be reverted after partial saves, keep a reader that understands parts. Stop accepting new changes before reconciliation, preserve a fresh snapshot and check the highest revision. Never replace newer rows with an older dump.
+
+### Optional event room image previews
+
+Build the frontend with `VITE_APP_ROOM_PREVIEWS=true` alongside the normal
+frame room settings. After Vite finishes, from the repository root run
+`node scripts/build-room-previews.mjs` with the same `VITE_APP_EVENT_ROOM`
+and `VITE_APP_API_URL` in the environment and Playwright Chromium installed
+(or set `CHROMIUM_PATH`). The optional first argument overrides the output
+path `excalidraw-app/build/room-previews.bin`. Serve this AES-GCM encrypted file
+at /room-previews.bin alongside the matching frontend. Keep the room key and
+generated assets out of git. Regenerate on release to cover newly added images
+and remove obsolete previews. This reads the board and never uploads files.
+
+Only saved, uncropped images with successful previews are eligible. The editor
+keeps previews out of the file store. Visible images request originals at 35%
+zoom or 700 device pixels, and exports request originals independently.
+New images, missing packs and decode failures use normal original loading.
+Disable the flag and rebuild to revert without touching board data.
+
+For a browser check, use the isolated legacy-room test setup with a fresh
+database, enable the preview flag in Vite and run
+`node scripts/test-room-previews.mjs`. It serves its own encrypted fixture.

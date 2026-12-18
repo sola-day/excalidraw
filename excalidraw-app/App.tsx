@@ -865,6 +865,11 @@ const ExcalidrawWrapper = () => {
       throw new Error(t("alerts.cannotExportEmptyCanvas"));
     }
     try {
+      const wait = collabAPI?.ensureOriginals(exportedElements);
+      if (wait) {
+        await wait;
+        files = excalidrawAPI?.getFiles() ?? files;
+      }
       const { url, errorMessage } = await exportToBackend(
         exportedElements,
         {
@@ -1009,6 +1014,11 @@ const ExcalidrawWrapper = () => {
         viewportStatusFrame={viewportStatusFrame}
         userToFollow={userToFollow}
         onChange={onChange}
+        ensureOriginals={
+          import.meta.env.VITE_APP_ROOM_PREVIEWS === "true"
+            ? collabAPI?.ensureOriginals
+            : undefined
+        }
         onExport={onExport}
         initialData={initialStatePromiseRef.current.promise}
         isCollaborating={isCollaborating}
@@ -1348,7 +1358,18 @@ const ExcalidrawWrapper = () => {
               category: DEFAULT_CATEGORIES.export,
               predicate: true,
               keywords: ["pdf", "slides", "presentation", "print", "frames"],
-              perform: () => excalidrawAPI && exportSlidesAsPDF(excalidrawAPI),
+              perform: async () => {
+                if (excalidrawAPI) {
+                  try {
+                    await collabAPI?.ensureOriginals(
+                      excalidrawAPI.getSceneElements(),
+                    );
+                    await exportSlidesAsPDF(excalidrawAPI);
+                  } catch (error: any) {
+                    setErrorMessage(error.message);
+                  }
+                }
+              },
             },
             {
               label: "Comments",
