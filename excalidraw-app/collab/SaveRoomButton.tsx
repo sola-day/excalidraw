@@ -1,29 +1,25 @@
 import { useEffect, useState } from "react";
 
 import { useAtomValue } from "../app-jotai";
+import { LocalHistory } from "./LocalHistory";
 import { frameStatus } from "./frameSaves";
 
-export const FrameSaveButton = ({
-  save,
-  download,
-}: {
-  save: () => Promise<boolean>;
-  download: () => void;
-}) => {
+export const FrameSaveButton = ({ save }: { save: () => Promise<boolean> }) => {
   const status = useAtomValue(frameStatus);
   return (
-    <button
-      type="button"
-      className="save-room-button"
-      aria-live="polite"
-      title={status || "保存到云端"}
-      disabled={status === "保存中…"}
-      onClick={() =>
-        status === "有冲突，下载本地副本" ? download() : void save()
-      }
-    >
-      {status || "保存到云端"}
-    </button>
+    <>
+      <LocalHistory />
+      <button
+        title={status || "保存到云端"}
+        type="button"
+        className="save-room-button"
+        aria-live="polite"
+        disabled={status === "保存中…"}
+        onClick={() => void save()}
+      >
+        {status || "保存到云端"}
+      </button>
+    </>
   );
 };
 

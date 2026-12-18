@@ -117,7 +117,7 @@ class Portal {
     }
   }
 
-  uploadFiles = async (ids?: Set<string>) => {
+  uploadFiles = async (ids?: Set<string>, recovery = false) => {
     const socket = this.socket;
     try {
       await this.collab.fileManager.saveFiles({
@@ -130,7 +130,7 @@ class Portal {
         return;
       }
     } catch (error: any) {
-      if (error.name !== "AbortError") {
+      if (!recovery && error.name !== "AbortError") {
         this.collab.excalidrawAPI.updateScene({
           appState: {
             errorMessage: error.message,

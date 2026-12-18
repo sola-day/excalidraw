@@ -125,7 +125,6 @@ export interface CollabAPI {
   onPointerUpdate: CollabInstance["onPointerUpdate"];
   startCollaboration: CollabInstance["startCollaboration"];
   stopCollaboration: CollabInstance["stopCollaboration"];
-  downloadDraft: () => void;
   saveNow: CollabInstance["saveNow"];
   syncElements: CollabInstance["syncElements"];
   fetchImageFilesFromStorage: CollabInstance["fetchImageFilesFromStorage"];
@@ -239,10 +238,15 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     const unsubChanges = this.excalidrawAPI.onIncrement((event) => {
       if (
         event.type === "durable" &&
+        "delta" in event &&
         this.portal.socketInitialized &&
         this.frameSaves
       ) {
-        this.frameSaves.record(Object.values(event.change.elements));
+        this.frameSaves.record(
+          Object.values(event.change.elements),
+          false,
+          event.delta.elements.updated,
+        );
       }
     });
     this.onUmmount = () => {
@@ -258,7 +262,6 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       isCollaborating: this.isCollaborating,
       onPointerUpdate: this.onPointerUpdate,
       startCollaboration: this.startCollaboration,
-      downloadDraft: () => this.frameSaves?.downloadConflicts(),
       saveNow: this.saveNow,
       syncElements: this.syncElements,
       fetchImageFilesFromStorage: this.fetchImageFilesFromStorage,
@@ -357,7 +360,14 @@ class Collab extends PureComponent<CollabProps, CollabState> {
 
   saveNow = async () => {
     if (frameMode(this.portal.roomId)) {
-      return this.frameSaves?.flush() ?? false;
+      const frames = this.frameSaves;
+      if (!frames) return false;
+      await frames.recheckImages(
+        this.getSceneElementsIncludingDeleted().filter(
+          (e) => !frames.hasDraft(e.id),
+        ),
+      );
+      return frames === this.frameSaves && frames.flush();
     }
     const { socket } = this.portal;
     const canSave = () =>
@@ -648,7 +658,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       );
       this.handleRemoteSceneUpdate(merged);
       const incoming = new Map(newer.map((e) => [e.id, e.versionNonce]));
-      frames.record(
+      frames.recover(
         merged.filter(
           (e) => incoming.has(e.id) && incoming.get(e.id) === e.versionNonce,
         ),

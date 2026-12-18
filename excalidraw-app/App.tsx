@@ -1051,10 +1051,7 @@ const ExcalidrawWrapper = () => {
             {isCollaborating && roomAccess?.canEdit && (
               <Region.Item>
                 {frameMode(roomAccess.roomId) ? (
-                  <FrameSaveButton
-                    save={collabAPI.saveNow}
-                    download={collabAPI.downloadDraft}
-                  />
+                  <FrameSaveButton save={collabAPI.saveNow} />
                 ) : (
                   <SaveRoomButton
                     key={roomAccess.roomId}

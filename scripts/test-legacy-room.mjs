@@ -136,9 +136,13 @@ try {
     null,
     { timeout: 12000 },
   );
-  await page
-    .getByText("已保存到云端", { exact: true })
-    .waitFor({ timeout: 12000 });
+  await page.waitForFunction(
+    () => !window.collab.frameSaves.hasDraft("oldPicture"),
+  );
+  assert.equal(
+    await page.locator(".save-room-button").first().innerText(),
+    "保存到云端",
+  );
   assert.equal(
     (
       await fetch(
@@ -187,9 +191,11 @@ try {
       window.collab.excalidrawAPI.getSceneElements().find((e) => e.id === "A")
         ?.x === 77,
   );
-  await page
-    .getByText("已保存到云端", { exact: true })
-    .waitFor({ timeout: 15000 });
+  await page.waitForFunction(() => !window.collab.frameSaves.hasDraft("A"));
+  assert.equal(
+    await page.locator(".save-room-button").first().innerText(),
+    "保存到云端",
+  );
   const stored = await (await fetch(api + "/scene?parts=1")).json();
   assert.deepEqual(Object.keys(stored.parts).sort(), ["A", "oldPicture"]);
   await other.close();

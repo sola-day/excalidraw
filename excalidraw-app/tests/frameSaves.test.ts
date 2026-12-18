@@ -5,7 +5,7 @@ import { vi } from "vitest";
 import type { OrderedExcalidrawElement } from "@excalidraw/element/types";
 
 import { appJotaiStore } from "../app-jotai";
-import { FrameSaves, frameStatus } from "../collab/frameSaves";
+import { FrameSaves, frameStatus, localHistory } from "../collab/frameSaves";
 import { ApiError, apiFetch } from "../data/api";
 
 import type Portal from "../collab/Portal";
@@ -63,6 +63,7 @@ const setup = async () => {
     collab: {
       excalidrawAPI: {
         getSceneElementsIncludingDeleted: () => elements,
+        updateScene: vi.fn(),
         getAppState: () => ({ viewModeEnabled: false }),
         getFiles: () => ({}),
       },
@@ -94,8 +95,8 @@ it("keeps only the failing frame queued after two local edits", async () => {
   try {
     saves.record([text, image]);
     expect(await saves.flush()).toBe(false);
-    expect(appJotaiStore.get(frameStatus)).toBe("人生歌单 待重试");
-    expect(portal.uploadFiles).toHaveBeenCalledWith(new Set(["image"]));
+    expect(appJotaiStore.get(frameStatus)).toBe("尚未保存，正在自动重试");
+    expect(portal.uploadFiles).toHaveBeenCalledWith(new Set(["image"]), false);
     await saves.flush();
     expect(apiFetch).toHaveBeenCalledTimes(1);
   } finally {
@@ -165,7 +166,12 @@ it("recovers unaffected drafts after an unreadable IndexedDB record", async () =
       .mockRejectedValueOnce(new Error("bad block"))
       .mockResolvedValueOnce(
         new TextEncoder().encode(
-          JSON.stringify({ token: "good", rev: 1, element: text }),
+          JSON.stringify({
+            token: "good",
+            recovery: false,
+            rev: 1,
+            element: text,
+          }),
         ).buffer,
       );
     const loaded = await saves.restore([], 1);
@@ -237,3 +243,225 @@ it("keeps cloud changes made after the offline draft, even if the draft has a hi
     saves.close();
   }
 });
+
+it("acknowledges my edit even when recovery in the same frame stalls", async () => {
+  const { saves, portal } = await setup();
+  const local = { ...text, frameId: image.frameId };
+  let release!: () => void;
+  vi.mocked(portal.uploadFiles).mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  );
+  try {
+    saves.recover([image]);
+    saves.record([local]);
+    expect(await saves.flush()).toBe(true);
+    expect(saves.pending).toBe(false);
+    expect(saves.hasDraft(image.id)).toBe(true);
+    expect(appJotaiStore.get(frameStatus)).toBe("已保存到云端");
+    expect(
+      Object.keys(
+        JSON.parse(String(vi.mocked(apiFetch).mock.calls[0][1]?.body)).parts,
+      ),
+    ).toEqual(["text"]);
+  } finally {
+    release?.();
+    saves.close();
+  }
+});
+
+it("restores peer conflicts without presenting a personal conflict", async () => {
+  const { saves } = await setup();
+  try {
+    vi.mocked(entries).mockResolvedValueOnce([["peer", {}]]);
+    vi.mocked(decryptData).mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({
+          token: "peer",
+          recovery: true,
+          rev: 1,
+          element: { ...text, version: 2 },
+        }),
+      ).buffer,
+    );
+    await saves.restore([text], 2, { text: { rev: 2 } });
+    expect(saves.hasDraft(text.id)).toBe(true);
+    expect(saves.pending).toBe(false);
+    expect(appJotaiStore.get(frameStatus)).toBe("");
+  } finally {
+    saves.close();
+  }
+});
+
+it("merges an offline move with cloud text, but keeps conflicting moves in local history", async () => {
+  const { saves } = await setup();
+  const before = { ...text, x: 1, y: 1, version: 1 };
+  const moved = { ...before, x: 30, version: 2, versionNonce: 888 };
+  const draft = { element: moved, token: "a", before, rev: 1, recovery: false };
+  const restore = async (remote: OrderedExcalidrawElement) => {
+    vi.mocked(entries).mockResolvedValueOnce([["a", {}]]);
+    vi.mocked(decryptData).mockResolvedValueOnce(
+      new TextEncoder().encode(JSON.stringify(draft)).buffer,
+    );
+    return saves.restore([remote], 2, { text: { rev: 2 } });
+  };
+  try {
+    const competing = { ...before, x: 50, version: 3 };
+    expect(await restore(competing)).toEqual([competing]);
+    expect(appJotaiStore.get(localHistory)[0]?.element.x).toBe(30);
+    expect(saves.pending).toBe(false);
+    expect(appJotaiStore.get(frameStatus)).toBe("");
+    const cloud = { ...before, text: "new", version: 3 };
+    const [result] = await restore(cloud);
+    expect(result).toMatchObject({ text: "new", x: 30, version: 4 });
+    expect(saves.pending).toBe(true);
+  } finally {
+    saves.close();
+  }
+});
+
+it("does not replay missing files from pre-upgrade drafts as my new edits", async () => {
+  const { saves } = await setup();
+  try {
+    vi.mocked(entries).mockResolvedValueOnce([["old", {}]]);
+    vi.mocked(decryptData).mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({ token: "old", rev: 1, element: image }),
+      ).buffer,
+    );
+    await saves.restore([], 1);
+    expect(appJotaiStore.get(localHistory)).toHaveLength(1);
+    saves.record([text]);
+    expect(await saves.flush()).toBe(true);
+    expect(appJotaiStore.get(frameStatus)).toBe("已保存到云端");
+  } finally {
+    saves.close();
+  }
+});
+
+it("saves fresh text after reopening an old conflict without reverting a peer's move", async () => {
+  const { saves, portal } = await setup();
+  try {
+    const base = { ...text, x: 10, text: "base", versionNonce: 1 };
+    const stale = { ...base, text: "old", versionNonce: 2 };
+    vi.mocked(entries).mockResolvedValueOnce([["old", {}]]);
+    vi.mocked(decryptData).mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({ token: "old", rev: 1, element: stale }),
+      ).buffer,
+    );
+    await saves.restore([base], 2, { text: { rev: 2 } });
+    expect(saves.pending).toBe(false);
+    const next = { ...base, text: "mine", version: 2, versionNonce: 3 };
+    const remote = {
+      ...base,
+      x: 88,
+      text: "theirs",
+      version: 3,
+      versionNonce: 4,
+    };
+    saves.record([next], false, {
+      text: { inserted: { text: "mine" }, deleted: { text: "base" } },
+    });
+    vi.mocked(apiFetch)
+      .mockRejectedValueOnce(new ApiError(409, "conflict", "conflict"))
+      .mockResolvedValueOnce(
+        Response.json({
+          iv: "",
+          ciphertext: "",
+          rev: 3,
+          frameBase: 1,
+          parts: { text: { iv: "", ciphertext: "", rev: 3 } },
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ rev: 4 }));
+    vi.mocked(decryptData)
+      .mockResolvedValueOnce(new TextEncoder().encode("[]").buffer)
+      .mockResolvedValueOnce(
+        new TextEncoder().encode(JSON.stringify(remote)).buffer,
+      );
+    expect(await saves.flush()).toBe(true);
+    expect(portal.collab.excalidrawAPI.updateScene).toHaveBeenCalledWith(
+      expect.objectContaining({
+        elements: expect.arrayContaining([
+          expect.objectContaining({ id: "text", x: 88, text: "mine" }),
+        ]),
+      }),
+    );
+    expect(
+      JSON.parse(String(vi.mocked(apiFetch).mock.calls[2][1]?.body)).seen.text,
+    ).toBe(3);
+    expect(appJotaiStore.get(frameStatus)).toBe("已保存到云端");
+    expect(appJotaiStore.get(localHistory)).toHaveLength(2);
+  } finally {
+    saves.close();
+  }
+});
+
+it("does not let an unmarked pre-upgrade upload failure mask my new edit in the same frame", async () => {
+  const { saves } = await setup();
+  try {
+    const old = { ...text, id: "prior", version: 2 };
+    vi.mocked(entries).mockResolvedValueOnce([["legacy", {}]]);
+    vi.mocked(decryptData).mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({ token: "legacy", element: old, rev: 1 }),
+      ).buffer,
+    );
+    vi.mocked(apiFetch).mockImplementation(async (_url, opts) => {
+      const parts = JSON.parse(String(opts?.body)).parts;
+      if (parts.prior) throw new ApiError(503, "offline", "offline");
+      return Response.json({ rev: 2 });
+    });
+    await saves.restore(elements, 1);
+    await saves.flush(false);
+    expect(appJotaiStore.get(frameStatus)).toBe("");
+    expect(saves.hasDraft("prior")).toBe(true);
+    saves.record([text]);
+    expect(await saves.flush()).toBe(true);
+    expect(appJotaiStore.get(frameStatus)).toBe("已保存到云端");
+    expect(saves.hasDraft("prior")).toBe(true);
+    expect(
+      appJotaiStore.get(localHistory).some((d) => d.token === "legacy"),
+    ).toBe(true);
+    expect(saves.hasDraft("text")).toBe(false);
+  } finally {
+    vi.mocked(apiFetch).mockReset();
+    saves.close();
+  }
+});
+
+it.each([true, false])(
+  "checks failed images before saving (available=%s)",
+  async (available) => {
+    const { saves, portal } = await setup();
+    const broken = { ...image, status: "error" } as OrderedExcalidrawElement;
+    let scene = [broken];
+    const api = portal.collab.excalidrawAPI;
+    Object.assign(api, {
+      getSceneElementsIncludingDeleted: () => scene,
+      addFiles: vi.fn(),
+      updateScene: ({ elements }: { elements: typeof scene }) => {
+        scene = elements;
+      },
+    });
+    const getFiles = vi.fn(async () => ({
+      loadedFiles: available
+        ? [{ id: "file", dataURL: "data:image/png;base64,QQ==" }]
+        : [],
+    }));
+    Object.assign(portal.collab, { fileManager: { getFiles } });
+    try {
+      saves.record([broken]);
+      expect(await saves.flush()).toBe(available);
+      expect(getFiles).toHaveBeenCalledWith(["file"]);
+      expect((scene[0] as typeof broken & { status: string }).status).toBe(
+        available ? "saved" : "error",
+      );
+      expect(apiFetch).toHaveBeenCalledTimes(available ? 1 : 0);
+    } finally {
+      saves.close();
+    }
+  },
+);
