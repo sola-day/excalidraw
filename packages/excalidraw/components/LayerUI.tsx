@@ -258,6 +258,7 @@ const LayerUI = ({
 
     return (
       <ImageExportDialog
+        ensureOriginals={app.props.ensureOriginals}
         elements={elements}
         appState={appState}
         files={files}

@@ -395,6 +395,7 @@ const ExportSetting = ({
 };
 
 export const ImageExportDialog = ({
+  ensureOriginals,
   elements,
   appState,
   files,
@@ -404,6 +405,7 @@ export const ImageExportDialog = ({
   name,
   fontResolvers,
 }: {
+  ensureOriginals?: AppClassProperties["props"]["ensureOriginals"];
   appState: UIAppState;
   elements: readonly NonDeletedExcalidrawElement[];
   files: BinaryFiles;
@@ -422,6 +424,29 @@ export const ImageExportDialog = ({
     };
   });
 
+  const [pending, setPending] = useState(!!ensureOriginals);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!ensureOriginals) return;
+    let active = true;
+    Promise.resolve(ensureOriginals(elementsSnapshot)).then(
+      () => {
+        if (active) setPending(false);
+      },
+      () => {
+        if (active) setFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [ensureOriginals, elementsSnapshot]);
+  if (pending)
+    return (
+      <Dialog onCloseRequest={onCloseRequest} size="small" title={false}>
+        {failed ? "原图加载失败，请重新打开导出窗口" : "正在加载导出原图…"}
+      </Dialog>
+    );
   return (
     <Dialog onCloseRequest={onCloseRequest} size="wide" title={false}>
       <ImageExportModal
